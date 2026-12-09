@@ -1,424 +1,62 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GharTak</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<style>
-body{font-family:Arial,sans-serif;background:#FFF8EC;color:#111}
-.card{background:#fff;border:1px solid #ddd;border-radius:16px;padding:16px;margin-bottom:12px}
-.inp{width:100%;border:1px solid #ccc;border-radius:12px;padding:12px;margin-top:4px;box-sizing:border-box}
-.btn{display:inline-flex;justify-content:center;align-items:center;background:#0B3D2E;color:#fff;border-radius:999px;padding:12px 18px;font-weight:700;cursor:pointer;border:none;width:100%}
-.btn2{background:#C9A227;color:#111}
-.btn3{background:#fff;color:#0B3D2E;border:1px solid #0B3D2E}
-.lbl{font-size:12px;font-weight:700;color:#0B3D2E}
-.pill{background:#E6F4EA;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
-</style>
-</head>
-<body>
-<div id="app"></div>
-<div id="sheet"></div>
-<div id="toast" style="position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:50"></div>
-<script>
-const API = 'https://ghartak-backend-xyov.onrender.com';
-const A = document.getElementById('app');
-const SLOTS = ['6-7 PM','7-8 PM','8-9 PM'];
-let U = null;
-try{ U = JSON.parse(localStorage.getItem('gh_user')); }catch(e){}
-let view = U ? 'dash' : 'landing';
-let selRole = 'RESIDENT';
-let D = { parcels:[] };
-let ALL_SOC = [];
-let CUR_SOC = null;
-let REFRESH = null;
-
-function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-async function api(p,m,b){
-  const r = await fetch(API+p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
-  const j = await r.json().catch(()=>({}));
-  if(j.ok===false) throw new Error(j.error||'Failed');
-  return j;
-}
-function list(j){ return Array.isArray(j)?j:(j.parcels||[]); }
-function gid(p){ return p.gtId||'GT-----'; }
-function pid(p){ return p._id||p.id; }
-function toast(m,bad){
-  const t=document.getElementById('toast');
-  t.innerHTML = '<div style="background:'+(bad?'#b91c1c':'#0B3D2E')+';color:#fff;padding:10px 18px;border-radius:999px;font-weight:700">'+esc(m)+'</div>';
-  setTimeout(()=>{ t.innerHTML=''; },3000);
-}
-function qr(id,w){
-  return '<canvas data-q="'+esc(id)+'" data-w="'+(w||112)+'" style="width:'+(w||112)+'px;height:'+(w||112)+'px;background:#fff;border:1px solid #ddd;border-radius:12px"></canvas>';
-}
-function paintQR(){
-  if(!window.QRCode) return;
-  document.querySelectorAll('canvas[data-q]').forEach(function(c){
-    try{ QRCode.toCanvas(c, c.dataset.q, {width:parseInt(c.dataset.w), margin:1}); }catch(e){}
-  });
-}
-function nav(v){ view=v; go(); }
-function go(){
-  if(REFRESH) clearInterval(REFRESH);
-  window.scrollTo(0,0);
-  if(view==='landing') landing();
-  else if(view==='login') loginV();
-  else if(view==='admin-login') adminLoginV();
-  else if(view==='register') regV();
-  else if(view==='society-request') societyReqV();
-  else dash();
-}
-async function login(phone,password,role,btn){
-  if(btn){ btn.disabled=true; btn.textContent='Signing in...'; }
-  try{
-    const j = await api('/api/login','POST',{phone,password,role});
-    U = j.user; localStorage.setItem('gh_user', JSON.stringify(U)); D={parcels:[]}; view='dash'; go();
-  }catch(e){ toast(e.message,1); if(btn){btn.disabled=false; btn.textContent='Log in';} }
-}
-async function adminLogin(pass,btn){
-  if(btn){ btn.disabled=true; btn.textContent='Checking...'; }
-  try{
-    const j = await api('/api/admin/login','POST',{password:pass});
-    U = j.user; localStorage.setItem('gh_user', JSON.stringify(U)); D={parcels:[]}; view='dash'; go();
-  }catch(e){ toast(e.message,1); if(btn){btn.disabled=false; btn.textContent='Open Admin Panel';} }
-}
-function logout(){
-  if(REFRESH) clearInterval(REFRESH);
-  localStorage.removeItem('gh_user'); U=null; D={parcels:[]}; view='landing'; go();
-}
-function landing(){
-  A.innerHTML =
-  '<div style="max-width:900px;margin:0 auto;padding:20px">'+
-  '<div style="display:flex;justify-content:space-between;align-items:center"><h1 style="font-size:28px;font-weight:900">Ghar<span style="color:#C9A227">Tak</span></h1><button onclick="nav(\'login\')" style="background:#0B3D2E;color:#fff;padding:10px 18px;border-radius:999px;border:none;font-weight:700">Log in</button></div>'+
-  '<h2 style="font-size:42px;line-height:1.1;font-weight:900;margin-top:30px;color:#0B3D2E">Your Parcel.<br>Your Time.<br>Your Doorstep.</h2>'+
-  '<p style="color:#555;margin-top:12px">Gate parcel log karte hi Resident ke paas jata hai. Resident Date + Slot chunta hai ya Hold pe rakhta hai.</p>'+
-  '<div style="display:flex;gap:10px;margin-top:20px"><button class="btn" style="width:auto" onclick="nav(\'login\')">Log in to GharTak</button><button class="btn btn2" style="width:auto" onclick="nav(\'register\')">Join as Resident</button></div>'+
-  '<div class="card" style="margin-top:24px"><b>How it works</b><p style="margin-top:8px">1. Gate - Tower + Flat dalo, Ex: D-303<br>2. Resident - Date + Slot select karo ya Hold karo<br>3. Runner - OTP se deliver karo</p></div>'+
-  '<div class="card"><b>Are you RWA / Secretary?</b><p>Apni society register karo.</p><button class="btn btn2" style="margin-top:10px" onclick="nav(\'society-request\')">Register Your Society</button></div>'+
-  '<p style="text-align:center;font-size:12px;color:#888;margin-top:30px">Are you GharTak Owner? <button onclick="nav(\'admin-login\')" style="color:#0B3D2E;font-weight:700;text-decoration:underline;background:none;border:none">Admin Login</button></p>'+
-  '</div>';
-}
-function loginV(){
-  const roles = [
-    {r:'RESIDENT',n:'Resident'},
-    {r:'GATE',n:'Gate'},
-    {r:'RUNNER',n:'Runner'},
-    {r:'SOCIETY_ADMIN',n:'Society Login'}
-  ];
-  let btns = '';
-  roles.forEach(function(x){
-    btns += '<button onclick="selRole=\''+x.r+'\';loginV()" style="padding:12px;border-radius:14px;border:2px solid '+(selRole===x.r?'#0B3D2E':'#ddd')+';background:'+(selRole===x.r?'#0B3D2E;color:#fff':'#fff')+';font-weight:700">'+x.n+'</button>';
-  });
-  A.innerHTML =
-  '<div style="max-width:420px;margin:0 auto;padding:20px"><button onclick="nav(\'landing\')">Back</button>'+
-  '<h1 style="font-size:32px;font-weight:900;margin-top:10px">Welcome back</h1><p>Resident / Gate / Runner / Society Login</p>'+
-  '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px">'+btns+'</div>'+
-  '<form class="card" style="margin-top:16px" onsubmit="event.preventDefault();login(this.p.value,this.w.value,selRole,this.b)">'+
-  '<label class="lbl">Phone</label><input class="inp" name="p" placeholder="10-digit phone" required>'+
-  '<label class="lbl" style="display:block;margin-top:12px">Password</label><input class="inp" name="w" type="password" placeholder="Password" required>'+
-  '<button name="b" class="btn" style="margin-top:16px">Log in as '+selRole+'</button></form>'+
-  '<p style="text-align:center">Resident ho? <button onclick="nav(\'register\')" style="color:#0B3D2E;font-weight:700;background:none;border:none;text-decoration:underline">Join Your Society</button></p></div>';
-}
-function adminLoginV(){
-  A.innerHTML =
-  '<div style="max-width:420px;margin:0 auto;padding:20px"><button onclick="nav(\'landing\')">Back</button>'+
-  '<div style="text-align:center;margin-top:20px"><div style="font-size:48px">👑</div><h1 style="font-size:32px;font-weight:900">GharTak Admin</h1><p>Only for GharTak Owner. Phone nahi chahiye, sirf Secret Password.</p></div>'+
-  '<form class="card" style="margin-top:16px" onsubmit="event.preventDefault();adminLogin(this.p.value,this.b)">'+
-  '<label class="lbl">Admin Secret Password</label><input class="inp" name="p" type="password" placeholder="GharTak@2026" required>'+
-  '<button name="b" class="btn" style="margin-top:16px">Open Admin Panel</button></form>'+
-  '<p style="text-align:center;font-size:12px">Society Admin ho? <button onclick="nav(\'login\')" style="color:#0B3D2E;font-weight:700;background:none;border:none;text-decoration:underline">Main Login pe jao</button></p></div>';
-}
-function societyReqV(){
-  A.innerHTML =
-  '<div style="max-width:560px;margin:0 auto;padding:20px"><button onclick="nav(\'landing\')">Back</button>'+
-  '<h1 style="font-size:32px;font-weight:900;margin-top:10px">Register Your Society</h1><p>RWA / Secretary - Details bharo. Approve hote hi Society Code milega.</p>'+
-  '<form class="card" style="margin-top:16px" onsubmit="event.preventDefault();submitSocietyReq(this)">'+
-  '<label class="lbl">Society Name *</label><input class="inp" name="societyName" required placeholder="Sunrise Residency">'+
-  '<label class="lbl" style="display:block;margin-top:10px">City *</label><input class="inp" name="city" required placeholder="Pune">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Full Address *</label><input class="inp" name="address" required placeholder="Wakad Road">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Total Flats *</label><input class="inp" name="totalFlats" type="number" required placeholder="240">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Towers (comma) *</label><input class="inp" name="towers" value="A,B,C,D" required>'+
-  '<label class="lbl" style="display:block;margin-top:10px">Watchmen *</label><input class="inp" name="watchmen" type="number" required placeholder="4">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Your Name (Admin) *</label><input class="inp" name="adminName" required placeholder="Ramesh Patil">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Your Phone *</label><input class="inp" name="adminPhone" required placeholder="10-digit">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Set Password *</label><input class="inp" name="adminPassword" type="password" required placeholder="Min 6 chars">'+
-  '<button name="b" class="btn" style="margin-top:16px">Submit Society Request</button></form></div>';
-}
-async function submitSocietyReq(f){
-  const d = Object.fromEntries(new FormData(f));
-  try{
-    await api('/api/society-requests','POST',{societyName:d.societyName, city:d.city, address:d.address, totalFlats:Number(d.totalFlats), towers:d.towers, watchmen:Number(d.watchmen), adminName:d.adminName, adminPhone:d.adminPhone, adminPassword:d.adminPassword});
-    toast('Request Sent!'); nav('landing');
-  }catch(e){ toast(e.message,1); }
-}
-async function regV(){
-  try{ ALL_SOC = list(await api('/api/societies')); }catch(e){ ALL_SOC=[]; }
-  let opts = '';
-  if(ALL_SOC.length===0) opts = '<option value="">No Approved Society Yet</option>';
-  else ALL_SOC.forEach(function(s){ opts += '<option value="'+s._id+'">'+esc(s.name)+' - '+esc(s.city)+' - Towers: '+(s.towers||[]).join(',')+'</option>'; });
-  A.innerHTML =
-  '<div style="max-width:420px;margin:0 auto;padding:20px"><button onclick="nav(\'landing\')">Back</button>'+
-  '<h1 style="font-size:32px;font-weight:900;margin-top:10px">Join Your Society</h1><p>Sirf Resident ke liye. Society Code Society Admin se milega.</p>'+
-  '<form class="card" style="margin-top:16px" onsubmit="event.preventDefault();register(this)">'+
-  '<label class="lbl">Full Name</label><input class="inp" name="name" required placeholder="Aarav Mehta">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Phone</label><input class="inp" name="phone" required placeholder="10-digit">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Password</label><input class="inp" name="password" type="password" required placeholder="Min 6 chars">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Select Society</label><select class="inp" name="societyId" required>'+opts+'</select>'+
-  '<label class="lbl" style="display:block;margin-top:10px">Society Code *</label><input class="inp" name="societyCode" required placeholder="SUNRISE123" style="text-transform:uppercase">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Tower *</label><select class="inp" name="tower"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option></select>'+
-  '<label class="lbl" style="display:block;margin-top:10px">Flat No * - Ex: 303 (D-303 ban jayega)</label><input class="inp" name="flatNo" required placeholder="303">'+
-  '<button name="b" class="btn" style="margin-top:16px">Join Society</button></form></div>';
-}
-async function register(f){
-  const d = Object.fromEntries(new FormData(f));
-  try{
-    await api('/api/register','POST',{name:d.name, phone:d.phone, password:d.password, societyId:d.societyId, societyCode:d.societyCode, flatNo:d.flatNo, tower:d.tower});
-    toast('Joined!');
-    await login(d.phone, d.password, 'RESIDENT', f.b);
-  }catch(e){ toast(e.message,1); }
-}
-function dash(){
-  A.innerHTML =
-  '<div style="background:#0B3D2E;color:#fff;padding:14px"><div style="max-width:900px;margin:0 auto;display:flex;justify-content:space-between;align-items:center"><b style="font-size:22px">Ghar<span style="color:#C9A227">Tak</span></b><div><span class="pill" style="color:#111">'+esc(U.role)+'</span> <button onclick="logout()" style="background:#C9A227;border:none;padding:8px 14px;border-radius:999px;font-weight:700;margin-left:8px">Log out</button></div></div></div>'+
-  '<div id="main" style="max-width:900px;margin:0 auto;padding:16px"><p>Loading...</p></div>';
-  load();
-}
-async function load(silent){
-  const q = '?societyId='+encodeURIComponent(U.societyId||'')+'&role='+U.role+'&flatNo='+(U.flatNo||'')+'&tower='+(U.tower||'');
-  try{
-    const newParcels = list(await api('/api/parcels'+q));
-    if(U.role==='RESIDENT' && D.parcels && newParcels.length > D.parcels.length && !silent) toast('Naya parcel aaya hai Gate se!');
-    D.parcels = newParcels;
-    if(U.role==='SOCIETY_ADMIN' || U.role==='SUPER_ADMIN') D.stats = await api('/api/admin/stats'+q);
-    if(U.role==='SUPER_ADMIN'){ D.soc = list(await api('/api/societies/all')); D.reqs = list(await api('/api/society-requests')); }
-    if(U.role==='SOCIETY_ADMIN'){ try{ D.mySoc = await api('/api/societies/'+encodeURIComponent(U.societyId)); D.staff = list(await api('/api/society/staff?societyId='+encodeURIComponent(U.societyId))); }catch(e){} }
-    if(U.role==='GATE' || U.role==='RUNNER'){ try{ CUR_SOC = await api('/api/societies/'+encodeURIComponent(U.societyId)); }catch(e){} }
-  }catch(e){ if(!silent) toast(e.message,1); }
-  draw();
-  if((U.role==='RESIDENT'||U.role==='GATE'||U.role==='RUNNER') && !REFRESH){
-    REFRESH = setInterval(function(){ load(true); }, 10000);
-  }
-}
-function draw(){
-  const el = document.getElementById('main'); if(!el) return;
-  if(U.role==='GATE') el.innerHTML = gateV();
-  else if(U.role==='RESIDENT') el.innerHTML = resV();
-  else if(U.role==='RUNNER') el.innerHTML = runV();
-  else el.innerHTML = adminV();
-  paintQR();
-}
-function gateV(){
-  const towers = (CUR_SOC && CUR_SOC.towers && CUR_SOC.towers.length) ? CUR_SOC.towers : ['A','B','C','D'];
-  let towerOpts = ''; towers.forEach(function(t){ towerOpts += '<option>'+t+'</option>'; });
-  let rec = '';
-  (D.parcels||[]).slice(0,8).forEach(function(p){
-    rec += '<div class="card"><b>'+esc(gid(p))+'</b> - '+esc(p.courier)+' - Tower '+esc(p.tower)+' - '+esc(p.flatNo)+' - '+esc(p.status)+'</div>';
-  });
-  let ok = '';
-  if(D.last){
-    const lp = D.last;
-    ok = '<div class="card" style="background:#E6F4EA;text-align:center"><b>Parcel logged! Turant Resident ko mil gaya.</b><div style="display:flex;justify-content:center;margin:12px 0">'+qr(gid(lp),168)+'</div><h2 style="font-size:32px">'+esc(gid(lp))+'</h2><p>Tower '+esc(lp.tower)+' - Flat '+esc(lp.flatNo)+'</p><p>OTP Resident ko batao: <b style="background:#C9A227;padding:6px 12px;border-radius:10px">'+esc(lp.otp||'------')+'</b></p><button class="btn" style="margin-top:12px" onclick="window.print()">Print QR</button></div>';
-  }
-  return '<h1 style="font-size:28px;font-weight:900">Gate desk</h1><p>Society Towers: <b>'+towers.join(', ')+'</b></p>'+ok+
-  '<form class="card" onsubmit="event.preventDefault();intake(this)">'+
-  '<label class="lbl">Courier</label><select class="inp" name="courier"><option>Amazon</option><option>Flipkart</option><option>Delhivery</option><option>BlueDart</option><option>Myntra</option></select>'+
-  '<label class="lbl" style="display:block;margin-top:10px">Category</label><select class="inp" name="category"><option>Standard</option><option>Fragile</option><option>COD</option><option>Perishable</option><option>Documents</option></select>'+
-  '<label class="lbl" style="display:block;margin-top:10px">Tower *</label><select class="inp" name="tower">'+towerOpts+'</select>'+
-  '<label class="lbl" style="display:block;margin-top:10px">Flat No * - Ex: 303</label><input class="inp" name="flatNo" required placeholder="303">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Resident Name</label><input class="inp" name="residentName" required placeholder="Aarav Mehta">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Phone</label><input class="inp" name="residentPhone" placeholder="9876543210">'+
-  '<label class="lbl" style="display:block;margin-top:10px">Rack</label><input class="inp" name="rack" value="Shelf 1" required>'+
-  '<button name="b" class="btn" style="margin-top:16px">Log Parcel - Turant Resident ko jayega</button></form>'+
-  '<h2 style="font-size:20px;font-weight:800;margin-top:16px">Recent intakes</h2>'+(rec||'<div class="card">No parcels yet</div>');
-}
-async function intake(f){
-  const d = Object.fromEntries(new FormData(f));
-  try{
-    const p = await api('/api/parcels/intake','POST',{courier:d.courier, category:d.category, tower:d.tower, flatNo:d.flatNo, residentName:d.residentName, residentPhone:d.residentPhone, rack:d.rack, societyId:U.societyId});
-    D.last = p; toast('Parcel logged - Resident ko mil gaya!');
-    D.parcels = list(await api('/api/parcels?societyId='+encodeURIComponent(U.societyId)+'&role=GATE'));
-    draw(); window.scrollTo(0,0);
-  }catch(e){ toast(e.message,1); }
-}
-function resV(){
-  const mine = D.parcels||[];
-  const today = new Date().toISOString().split('T')[0];
-  const tomorrow = new Date(Date.now()+86400000).toISOString().split('T')[0];
-  let cards = '';
-  mine.forEach(function(p){
-    const isHold = p.status==='On Hold' || p.holdMode;
-    const isSch = p.status==='Scheduled' || p.deliveryDate;
-    let statusText = 'Naya parcel Gate se aaya hai - Neeche Date + Slot select karo';
-    if(isHold) statusText = 'On Hold - Gate pe hi rahega';
-    if(isSch) statusText = 'Delivery Scheduled: '+esc(p.deliveryDate||'')+' at '+esc(p.deliverySlot||'');
-    let slotBtns = '';
-    SLOTS.forEach(function(s){
-      slotBtns += '<button type="button" id="slot_'+pid(p)+'_'+s+'" data-sel="'+((p.deliverySlot===s)?'1':'0')+'" onclick="pickSlot(\''+pid(p)+'\',\''+s+'\')" style="padding:10px;border-radius:999px;border:1px solid #0B3D2E;background:'+((p.deliverySlot===s)?'#0B3D2E;color:#fff':'#fff')+';font-weight:700">'+s+'</button>';
-    });
-    cards += '<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:22px">'+esc(gid(p))+'</b><span class="pill">'+esc(p.status)+'</span></div>'+
-    '<p>'+esc(p.courier)+' - '+esc(p.category)+' - Tower '+esc(p.tower)+' - Flat '+esc(p.flatNo)+' - Rack '+esc(p.rack||'')+'</p>'+
-    '<p style="font-weight:700;margin-top:6px">'+statusText+'</p>'+
-    (p.status==='Delivered' ? '<p style="color:green;font-weight:700">Delivered. Enjoy!</p>' :
-    '<div style="display:flex;gap:12px;align-items:center;margin-top:10px">'+qr(gid(p),96)+'<p style="font-size:12px">Ye QR Gate pe dikhao.</p></div>'+
-    '<div style="background:#C9A227;text-align:center;padding:16px;border-radius:16px;margin-top:12px"><p style="font-size:12px;font-weight:700">Delivery OTP - Sirf tumko dikh raha hai</p><p style="font-size:36px;font-weight:900;letter-spacing:8px">'+esc(p.otp||'------')+'</p></div>'+
-    '<label class="lbl" style="display:block;margin-top:14px">Preferred Delivery Date</label><input id="date_'+pid(p)+'" type="date" class="inp" min="'+today+'" value="'+esc(p.deliveryDate||tomorrow)+'">'+
-    '<label class="lbl" style="display:block;margin-top:10px">Preferred Time Slot</label><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px">'+slotBtns+'</div>'+
-    '<button class="btn" style="margin-top:14px" onclick="bookWithDate(\''+pid(p)+'\',this)">Confirm Delivery - Date + Slot</button>'+
-    '<button class="btn btn3" style="margin-top:10px" onclick="holdParcel(\''+pid(p)+'\','+(isHold?'false':'true')+',this)">'+(isHold?'Hold Hatao - Ab Deliver Karo':'Hold Pe Rakho - Abhi Nahi Chahiye')+'</button>'
-    )+'</div>';
-  });
-  return '<p>Hi '+esc(U.name)+', Tower '+esc(U.tower)+' - Flat '+esc(U.flatNo)+'</p><h1 style="font-size:32px;font-weight:900">Your parcels ('+mine.length+')</h1><p style="font-size:12px;color:#666">Gate parcel log karte hi yaha aa jayega - Auto refresh har 10 sec me</p>'+
-  (cards || '<div class="card">No parcels yet. Gate jab D-'+esc(U.flatNo||'303')+' ka parcel log karega, to yaha aa jayega.</div>');
-}
-function pickSlot(id,slot){
-  document.querySelectorAll('[id^="slot_'+id+'_"]').forEach(function(b){ b.dataset.sel='0'; b.style.background='#fff'; b.style.color='#111'; });
-  const btn = document.getElementById('slot_'+id+'_'+slot);
-  if(btn){ btn.dataset.sel='1'; btn.style.background='#0B3D2E'; btn.style.color='#fff'; }
-}
-async function bookWithDate(id,btn){
-  const date = document.getElementById('date_'+id).value;
-  if(!date) return toast('Pehle Date select karo',1);
-  let slot = '';
-  document.querySelectorAll('[id^="slot_'+id+'_"]').forEach(function(el){ if(el.dataset.sel==='1') slot = el.textContent.trim(); });
-  if(!slot) slot = '7-8 PM';
-  try{
-    await api('/api/parcels/'+id+'/book-slot','POST',{deliveryDate:date, deliverySlot:slot});
-    toast('Delivery Scheduled: '+date+' '+slot); await load(true);
-  }catch(e){ toast(e.message,1); }
-}
-async function holdParcel(id,hold,btn){
-  try{
-    await api('/api/parcels/'+id+'/hold','POST',{hold:hold});
-    toast(hold?'Parcel Hold pe rakh diya':'Hold hat gaya'); await load(true);
-  }catch(e){ toast(e.message,1); }
-}
-function runV(){
-  const todo = (D.parcels||[]).filter(function(p){ return p.status!=='Delivered'; });
-  const dn = (D.parcels||[]).filter(function(p){ return p.status==='Delivered'; });
-  let cards = '';
-  todo.forEach(function(p){
-    cards += '<div class="card" id="c'+pid(p)+'"><b style="font-size:20px">'+esc(gid(p))+'</b> <span class="pill">Tower '+esc(p.tower)+'</span>'+
-    '<p style="margin-top:6px">Tower '+esc(p.tower)+' - Flat '+esc(p.flatNo)+' - '+esc(p.residentName)+'</p>'+
-    '<p>Date: '+esc(p.deliveryDate||'not selected')+' | Slot: '+esc(p.deliverySlot||'not booked')+' | Rack: '+esc(p.rack||'')+'</p>'+
-    (p.status==='On Hold' ? '<p style="color:red;font-weight:700">Resident ne Hold pe rakha hai - Mat jao</p>' : '')+
-    '<p style="font-size:12px;color:red">OTP yaha nahi dikhega. Resident se door pe pucho.</p>'+
-    '<button class="btn btn3" style="margin-top:10px" onclick="openScan()">Scan QR</button>'+
-    '<div style="display:flex;gap:8px;margin-top:10px"><input id="o'+pid(p)+'" class="inp" style="text-align:center;font-size:20px;letter-spacing:4px" placeholder="6-digit OTP" maxlength="6"><button class="btn" style="width:auto" onclick="verify(\''+pid(p)+'\',this)">Verify</button></div></div>';
-  });
-  let dnHtml = '';
-  dn.forEach(function(p){ dnHtml += '<div class="card" style="background:#E6F4EA"><b>'+esc(gid(p))+'</b> - Tower '+esc(p.tower)+' - '+esc(p.flatNo)+' - Done</div>'; });
-  return '<h1 style="font-size:28px;font-weight:900">Delivery batch ('+todo.length+')</h1>'+(cards||'<div class="card">Batch complete</div>')+'<h2 style="font-size:20px;font-weight:800;margin-top:16px">Delivered ('+dn.length+')</h2>'+(dnHtml||'<div class="card">Nothing delivered yet</div>');
-}
-async function verify(id,btn){
-  const otp = document.getElementById('o'+id).value.trim();
-  if(otp.length!==6) return toast('Enter 6-digit OTP from Resident',1);
-  try{ await api('/api/parcels/'+id+'/verify-otp','POST',{otp}); toast('Delivered'); await load(true); }catch(e){ toast(e.message,1); }
-}
-let stream = null;
-function sheet(h){ document.getElementById('sheet').innerHTML = h ? '<div style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:40" onclick="if(event.target===this)closeScan()"><div style="background:#FFF8EC;width:100%;max-width:420px;padding:20px;border-radius:24px 24px 0 0">'+h+'</div></div>' : ''; }
-function closeScan(){ if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; } sheet(''); }
-async function openScan(){
-  sheet('<div style="display:flex;justify-content:space-between"><h3>Scan parcel QR</h3><button onclick="closeScan()">Close</button></div><div style="background:#111;height:300px;display:flex;align-items:center;justify-content:center;margin-top:12px;border-radius:16px;overflow:hidden;position:relative"><video id="vid" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><p id="vmsg" style="position:absolute;color:#fff;text-align:center;padding:20px">Starting camera...</p></div><p style="margin-top:12px">Camera not working? Type GT ID</p><div style="display:flex;gap:8px"><input id="mg" class="inp" placeholder="GT-1001" style="text-transform:uppercase"><button class="btn" style="width:auto" onclick="found(document.getElementById(\'mg\').value)">Find</button></div>');
-  const v=document.getElementById('vid'), m=document.getElementById('vmsg');
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
-    v.srcObject = stream; await v.play(); m.style.display='none';
-    const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true});
-    const tick = function(){
-      if(!document.getElementById('vid') || !stream) return;
-      if(v.readyState===4 && v.videoWidth){
-        c.width=v.videoWidth; c.height=v.videoHeight; x.drawImage(v,0,0);
-        const d=x.getImageData(0,0,c.width,c.height);
-        let r=null; try{ r=window.jsQR && jsQR(d.data,d.width,d.height); }catch(e){}
-        if(r && r.data){ if(found(r.data)) return; return setTimeout(function(){ requestAnimationFrame(tick); },1500); }
-      }
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }catch(e){ m.textContent='Camera blocked. Type GT ID below.'; }
-}
-function found(t){
-  const id = String(t||'').trim().toUpperCase().replace(/^GHARTAK:/,'');
-  if(!id) return false;
-  const p = (D.parcels||[]).find(function(x){ return x.status!=='Delivered' && String(gid(x)).toUpperCase()===id; });
-  if(!p){ toast('No pending parcel '+id,1); return false; }
-  closeScan();
-  const card = document.getElementById('c'+pid(p));
-  if(card){ card.scrollIntoView({behavior:'smooth', block:'center'}); card.style.border='3px solid #C9A227'; }
-  const o = document.getElementById('o'+pid(p)); if(o) o.focus();
-  toast(gid(p)+' found. Ab Resident se OTP pucho.'); return true;
-}
-function adminV(){
-  const P = D.parcels||[];
-  const s = D.stats||{};
-  let rows = '';
-  P.forEach(function(p){ rows += '<div class="card"><b>'+esc(gid(p))+'</b> - '+esc(p.courier)+' - Tower '+esc(p.tower)+' - '+esc(p.flatNo)+' - '+esc(p.status)+' - Delivery: '+esc(p.deliveryDate||'-')+' '+esc(p.deliverySlot||'')+' - OTP: Hidden</div>'; });
-  let reqSec = '';
-  if(U.role==='SUPER_ADMIN'){
-    const reqs = D.reqs||[];
-    let reqHtml = '';
-    reqs.forEach(function(r){
-      reqHtml += '<div class="card"><b>'+esc(r.societyName)+'</b> - '+esc(r.status)+'<p>'+esc(r.city)+' - '+esc(r.address)+'</p><p>Flats: '+esc(r.totalFlats)+' | Towers: '+esc(r.towers)+'</p><p>Admin: '+esc(r.adminName)+' - '+esc(r.adminPhone)+'</p>'+
-      (r.status==='PENDING' ? '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="width:auto" onclick="approveReq(\''+r._id+'\',this)">Approve</button><button class="btn btn3" style="width:auto" onclick="rejectReq(\''+r._id+'\',this)">Reject</button></div>' : '')+'</div>';
-    });
-    reqSec = '<h2 style="font-size:20px;font-weight:800;margin-top:20px">Society Requests</h2>'+(reqHtml||'<div class="card">No requests yet</div>');
-  }
-  let editSec = '';
-  if(U.role==='SOCIETY_ADMIN' && D.mySoc){
-    const m = D.mySoc;
-    let towersHtml = '';
-    (m.towers||[]).forEach(function(t){ towersHtml += '<span class="pill" style="margin-right:6px">'+t+' <button onclick="removeTower(\''+m._id+'\',\''+t+'\')">X</button></span>'; });
-    let staffHtml = '';
-    (D.staff||[]).forEach(function(x){ staffHtml += '<div class="card"><b>'+esc(x.name)+'</b> - '+esc(x.role)+' - '+esc(x.phone)+'</div>'; });
-    editSec = '<div class="card"><h3>My Society - '+esc(m.name)+'</h3><p>Society Code: <b>'+esc(m.code||'')+'</b> - Ye Code Residents ko do.</p>'+
-    '<form style="margin-top:12px" onsubmit="event.preventDefault();saveSociety(\''+m._id+'\',this)"><label class="lbl">Society Name</label><input class="inp" name="name" value="'+esc(m.name)+'"><label class="lbl" style="display:block;margin-top:10px">City</label><input class="inp" name="city" value="'+esc(m.city)+'"><label class="lbl" style="display:block;margin-top:10px">Address</label><input class="inp" name="address" value="'+esc(m.address||'')+'"><label class="lbl" style="display:block;margin-top:10px">Total Flats</label><input class="inp" name="flats" type="number" value="'+esc(m.flats||0)+'"><label class="lbl" style="display:block;margin-top:10px">Watchmen</label><input class="inp" name="watchmen" type="number" value="'+esc(m.watchmen||0)+'"><button class="btn" style="margin-top:12px">Save My Society</button></form>'+
-    '<div style="margin-top:16px"><b>Towers - Add / Remove</b><div style="margin-top:8px">'+towersHtml+'</div><div style="display:flex;gap:8px;margin-top:10px"><input id="newTower_'+m._id+'" class="inp" placeholder="Naya Tower - Ex: E" style="text-transform:uppercase"><button class="btn" style="width:auto" onclick="addTower(\''+m._id+'\')">+ Add Tower</button></div></div>'+
-    '<div style="margin-top:16px"><b>Add Gate / Runner</b><form style="margin-top:10px" onsubmit="event.preventDefault();addStaff(this)"><input class="inp" name="name" required placeholder="Name"><select class="inp" name="role" style="margin-top:8px"><option>GATE</option><option>RUNNER</option></select><input class="inp" name="phone" required placeholder="Phone" style="margin-top:8px"><input class="inp" name="password" required placeholder="Password" style="margin-top:8px"><button class="btn" style="margin-top:10px">Add Staff</button></form>'+staffHtml+'</div></div>';
-  }
-  let socSec = '';
-  if(U.role==='SUPER_ADMIN'){
-    let socHtml = '';
-    (D.soc||[]).forEach(function(x){
-      socHtml += '<div class="card"><b>'+esc(x.name)+'</b><p>'+esc(x.city)+' - '+esc(x.flats)+' Flats - Code: '+esc(x.code||'')+' - Towers: '+(x.towers||[]).join(', ')+'</p><div style="display:flex;gap:8px;margin-top:10px"><input id="newTower_'+x._id+'" class="inp" placeholder="Naya Tower - Ex: E" style="text-transform:uppercase"><button class="btn" style="width:auto" onclick="addTower(\''+x._id+'\')">+ Add Tower</button></div><button class="btn btn3" style="margin-top:10px" onclick="deleteSociety(\''+x._id+'\',this)">Delete Society</button></div>';
-    });
-    socSec = '<h2 style="font-size:20px;font-weight:800;margin-top:20px">All Societies</h2>'+(socHtml||'<div class="card">No societies yet</div>');
-  }
-  return '<h1 style="font-size:28px;font-weight:900">'+(U.role==='SUPER_ADMIN'?'Platform Overview - GharTak Owner':'Society Overview')+'</h1>'+
-  '<div class="card"><b>Total: '+(s.total||P.length)+' | At Gate: '+(s.atGate||0)+' | Scheduled: '+(s.scheduled||0)+' | Delivered: '+(s.delivered||0)+' | Revenue: Rs '+(s.revenue||0)+'</b></div>'+
-  (U.role==='SUPER_ADMIN' ? '<div class="card"><b>Super Admin Password:</b> GharTak@2026 - Badalna hai to Render Env me SUPER_ADMIN_PASSWORD badlo.</div>' : '')+
-  editSec + reqSec +
-  '<h2 style="font-size:20px;font-weight:800;margin-top:20px">All Parcels - OTP Hidden</h2>'+(rows||'<div class="card">No parcels yet</div>')+socSec;
-}
-async function saveSociety(id,f){
-  const d = Object.fromEntries(new FormData(f));
-  try{ await api('/api/societies/'+id,'PUT',{name:d.name, city:d.city, address:d.address, flats:Number(d.flats), watchmen:Number(d.watchmen)}); toast('Society Updated'); await load(); }catch(e){ toast(e.message,1); }
-}
-async function addTower(socId){
-  const v = document.getElementById('newTower_'+socId).value.trim();
-  if(!v) return toast('Tower naam likho',1);
-  try{ await api('/api/societies/'+socId+'/add-tower','POST',{tower:v}); toast('Tower '+v.toUpperCase()+' add ho gaya'); await load(); }catch(e){ toast(e.message,1); }
-}
-async function removeTower(socId,t){
-  if(!confirm('Tower '+t+' hatana hai?')) return;
-  try{ await api('/api/societies/'+socId+'/remove-tower','POST',{tower:t}); toast('Tower hat gaya'); await load(); }catch(e){ toast(e.message,1); }
-}
-async function deleteSociety(id,btn){
-  if(!confirm('Pakka delete karna hai?')) return;
-  try{ await api('/api/societies/'+id,'DELETE'); toast('Deleted'); await load(); }catch(e){ toast(e.message,1); }
-}
-async function addStaff(f){
-  const d = Object.fromEntries(new FormData(f));
-  try{ await api('/api/society/staff','POST',{societyId:U.societyId, name:d.name, phone:d.phone, password:d.password, role:d.role}); toast(d.role+' Added'); await load(); }catch(e){ toast(e.message,1); }
-}
-async function approveReq(id,btn){
-  try{ const r = await api('/api/society-requests/'+id+'/approve','POST',{}); toast('Approved! Code: '+r.code); await load(); }catch(e){ toast(e.message,1); }
-}
-async function rejectReq(id,btn){
-  try{ await api('/api/society-requests/'+id+'/reject','POST',{}); toast('Rejected'); await load(); }catch(e){ toast(e.message,1); }
-}
-go();
-</script>
-</body>
-</html>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GharTak | Your Parcel. Your Time. Your Doorstep.</title><meta name="theme-color" content="#0B3D2E"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script><script>tailwind.config={theme:{extend:{colors:{forest:'#0B3D2E',cream:'#FFF8EC',gold:'#C9A227',ink:'#111111',mint:'#E6F4EA'},fontFamily:{display:['Fraunces','serif'],sans:['Inter','sans-serif']}}}}</script><style type="text/tailwindcss">@layer components{.btn{@apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition active:scale-95 disabled:opacity-50 cursor-pointer}.b1{@apply bg-forest text-cream hover:bg-[#12523f]}.b2{@apply bg-gold text-ink hover:brightness-110}.b3{@apply border border-forest/25 text-forest hover:bg-forest/5}.card{@apply rounded-2xl bg-white/80 border border-forest/10 p-5 shadow-[0_10px_30px_-14px_rgba(11,61,46,.3)]}.inp{@apply w-full rounded-xl border border-forest/20 bg-white px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-gold}.lbl{@apply block text-xs font-semibold text-forest/70 mb-1}.pill{@apply rounded-full px-3 py-1 text-xs font-semibold}}html{scroll-behavior:smooth;background:#FFF8EC}body{font-family:Inter,sans-serif;color:#111;background:#FFF8EC}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}.rise{animation:rise .6s both}.sk{background:linear-gradient(90deg,#0B3D2E10,#0B3D2E22,#0B3D2E10);background-size:400px;animation:sh 1.2s infinite;border-radius:1rem;height:110px}@keyframes sh{0%{background-position:-200px 0}100%{background-position:200px 0}}</style></head><body><div id="app"></div><div id="sheet"></div><div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 pointer-events-none"></div><script>
+const API='https://ghartak-backend-xyov.onrender.com';const A=document.getElementById('app');
+const MAIN_ROLES=[{r:'RESIDENT',n:'Resident',i:'🏠',d:'Pick a slot'},{r:'GATE',n:'Gate',i:'🛂',d:'Log parcels'},{r:'RUNNER',n:'Runner',i:'🏃',d:'Deliver batch'},{r:'SOCIETY_ADMIN',n:'Society Login',i:'🏢',d:'Your society'}];
+const SLOTS=['6-7 PM','7-8 PM','8-9 PM'];
+let U=null;try{U=JSON.parse(localStorage.getItem('gh_user'))}catch(e){}let view=U?'dash':'landing',selRole='RESIDENT',D={},ALL_SOC=[],CUR_SOC=null,REFRESH_TIMER=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=async(p,m='GET',b)=>{const r=await fetch(API+p,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.message||j.error||'Request failed');return j};
+const list=j=>Array.isArray(j)?j:(j.parcels||j.data||j.societies||j.items||[]);
+const sid=()=>U.societyId||'';const gid=p=>p.gtId||'GT-----';const pid=p=>p._id||p.id;const st=p=>String(p.status||'AT_GATE').toUpperCase();const done=p=>st(p)==='DELIVERED';const tw=p=>String(p.tower||'').toUpperCase();const tstr=s=>String(s||'').replace(/_/g,' ');
+const toast=(m,bad)=>{const t=document.getElementById('toast');t.innerHTML=`<div class="rise rounded-full px-5 py-3 text-sm font-semibold shadow-xl ${bad?'bg-red-700 text-white':'bg-forest text-cream'}">${esc(m)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>t.innerHTML='',3200)};
+const busy=(b,on,t)=>{if(!b)return;if(on){b.dataset.t=b.innerHTML;b.disabled=true;b.innerHTML=t||'Please wait'}else{b.disabled=false;b.innerHTML=b.dataset.t}};
+const qr=(id,w=112)=>`<canvas data-q="${esc(id)}" data-w="${w}" class="rounded-xl bg-white shrink-0 border" style="width:${w}px;height:${w}px"></canvas>`;
+const paintQR=()=>{if(!window.QRCode)return;document.querySelectorAll('canvas[data-q]').forEach(c=>{try{QRCode.toCanvas(c,c.dataset.q,{width:+c.dataset.w,margin:1,color:{dark:'#0B3D2E',light:'#FFFFFF'}},()=>{})}catch(e){}})};
+const logo=(c='text-forest')=>`<span class="font-display font-black text-2xl ${c}">Ghar<span class="text-gold">Tak</span></span>`;
+const empty=(i,t,s)=>`<div class="card text-center py-10"><div class="text-4xl mb-2">${i}</div><p class="font-display font-bold text-lg">${t}</p><p class="text-sm text-ink/60 mt-1">${s}</p></div>`;
+const badge=p=>`<span class="pill ${done(p)?'bg-mint text-forest':p.status==='On Hold'?'bg-red-100 text-red-700':'bg-gold/20 text-[#7a5f00]'}">${tstr(st(p))}</span>`;
+const footer=()=>`<footer class="text-center py-10 px-4"><p class="font-display font-bold">${logo()}</p><p class="text-xs text-ink/50 mt-1">Your Parcel. Your Time. Your Doorstep.</p><div class="mt-6 border-t pt-4"><p class="text-[11px] text-ink/40">Are you GharTak Owner? <button class="underline font-semibold text-forest" onclick="nav('admin-login')">Admin Login →</button></p></div></footer>`;
+function go(){if(REFRESH_TIMER)clearInterval(REFRESH_TIMER);window.scrollTo(0,0);view==='landing'?landing():view==='login'?loginV():view==='admin-login'?adminLoginV():view==='register'?regV():view==='society-request'?societyReqV():dash()}
+function nav(v){view=v;go()}
+async function login(phone,password,role,btn){busy(btn,1,'Signing in...');try{const j=await api('/api/login','POST',{phone,password,role});U=j.user||j.data;if(!U.role)U.role=role;localStorage.setItem('gh_user',JSON.stringify(U));D={};view='dash';go();return true}catch(e){toast(e.message,1);busy(btn,0);return false}}
+async function adminLogin(pass,btn){busy(btn,1,'Checking...');try{const j=await api('/api/admin/login','POST',{password:pass});U=j.user;localStorage.setItem('gh_user',JSON.stringify(U));D={};view='dash';go()}catch(e){toast(e.message,1);busy(btn,0)}}
+function logout(){if(REFRESH_TIMER)clearInterval(REFRESH_TIMER);closeScan();localStorage.removeItem('gh_user');U=null;D={};view='landing';go()}
+async function loadSocieties(){try{ALL_SOC=list(await api('/api/societies'))}catch(e){ALL_SOC=[]}return ALL_SOC}
+function landing(){const step=(i,t,d)=>`<div class="card"><div class="w-14 h-14 rounded-2xl bg-forest text-3xl grid place-items-center mb-4">${i}</div><h3 class="font-display font-extrabold text-xl">${t}</h3><p class="text-sm text-ink/65 mt-2">${d}</p></div>`;const plan=(n,p,u,f,hi)=>`<div class="rounded-3xl p-6 ${hi?'bg-forest text-cream shadow-2xl md:-translate-y-3':'bg-white/80 border border-forest/10'}"><h3 class="font-display font-extrabold text-xl">${n}</h3><p class="font-display font-black text-5xl mt-3">₹${p}<span class="text-sm font-sans font-medium opacity-60">${u}</span></p><ul class="mt-5 space-y-2 text-sm">${f.map(x=>`<li>✓ ${x}</li>`).join('')}</ul><button class="btn ${hi?'b2':'b1'} w-full mt-6" onclick="nav('login')">Get started</button></div>`;A.innerHTML=`<header class="max-w-6xl mx-auto px-5 py-5 flex items-center justify-between">${logo()}<div class="flex gap-2"><a href="#pricing" class="btn b3 hidden sm:inline-flex">Pricing</a><button class="btn b2 !px-4" onclick="nav('society-request')">Register Your Society 🏢</button><button class="btn b1 !px-4" onclick="nav('login')">Log in</button></div></header><section class="max-w-6xl mx-auto px-5 pt-6 pb-16 grid md:grid-cols-2 gap-10 items-center"><div class="rise"><h1 class="font-display font-black text-5xl sm:text-6xl leading-[1.02] text-forest">Your Parcel.<br>Your Time.<br>Your Doorstep.</h1><p class="mt-5 text-lg text-ink/70 max-w-md">Every parcel is logged at the gate, you pick the hour, and it reaches your door only when you share the OTP.</p><div class="mt-7 flex flex-wrap gap-3"><button class="btn b1 !px-7 !py-4" onclick="nav('login')">Log in to GharTak</button><button class="btn b2 !px-7 !py-4" onclick="nav('register')">Join as Resident →</button></div><p class="text-sm text-ink/60 mt-3">Resident ho? Apni society + Society Code se join karo.</p></div><div class="relative flex justify-center rise"><div class="absolute inset-6 rounded-[3rem] bg-gold/25 rotate-3"></div><div class="relative w-[270px] rounded-[2.6rem] bg-ink p-3 shadow-2xl -rotate-2"><div class="rounded-[2rem] bg-cream p-4 h-[470px] overflow-hidden"><p class="text-xs text-ink/50">Hi Aarav, Tower D - Flat 303</p><div class="card !p-4 mt-3"><div class="flex justify-between items-center"><b class="font-display text-xl">GT-1001</b><span class="pill bg-gold/20 text-[#7a5f00]">AT GATE</span></div><p class="text-xs text-ink/60 mt-1">Amazon · Tower D - 303 · Rack D-Shelf 1</p></div><div class="rounded-2xl bg-gold mt-3 p-4 text-center"><p class="text-xs font-semibold">Your delivery OTP</p><p class="font-display font-black text-4xl tracking-[.25em] mt-1">482916</p></div><p class="text-xs font-semibold mt-4 mb-2">Pick Date + Slot</p><div class="grid grid-cols-3 gap-2 text-xs font-semibold"><span class="rounded-full border border-forest/25 py-2 text-center">6-7 PM</span><span class="rounded-full bg-forest text-cream py-2 text-center">7-8 PM</span><span class="rounded-full border border-forest/25 py-2 text-center">8-9 PM</span></div><div class="mt-4 rounded-2xl bg-mint p-3 text-xs text-forest font-semibold">Slot booked. Runner arrives tomorrow at 7:00 PM.</div></div></div></div></section><section class="bg-forest text-cream"><div class="max-w-6xl mx-auto px-5 py-10 grid grid-cols-3 gap-4 text-center">${[['500+','Parcels delivered'],['0','Parcels lost'],['15 min','Saved per parcel']].map(x=>`<div><p class="font-display font-black text-4xl sm:text-6xl text-gold">${x[0]}</p><p class="text-xs sm:text-sm opacity-75 mt-1">${x[1]}</p></div>`).join('')}</div></section><section class="max-w-6xl mx-auto px-5 py-16"><h2 class="font-display font-black text-4xl text-forest">From the gate to your door in three steps</h2><div class="grid md:grid-cols-3 gap-5 mt-8">${step('🛂','Gate Intake','Guard Tower + Flat dalta hai - Ex: D-303. Parcel turant usi Resident ke paas jata hai.')}${step('📅','Date + Slot','Resident apni pasand ki Date + Slot chunta hai, ya Hold pe rakhta hai.')}${step('🔐','OTP Delivery','Runner delivers only against OTP you tell him.')}</div></section><section id="pricing" class="max-w-6xl mx-auto px-5 pb-16"><h2 class="font-display font-black text-4xl text-forest">Simple pricing</h2><div class="grid md:grid-cols-3 gap-5 mt-8 items-start">${plan('Society Starter','2,999','/month',['Gate intake and GT IDs','Resident slot booking','OTP delivery'])}${plan('Society Growth','5,999','/month',['Everything in Starter','Runner batches by tower','Admin stats and SLA alerts'],1)}${plan('GharTak Pass','149','/month',['For residents','Priority evening slots','Return pickup scheduling'])}</div></section>${footer()}`;}
+function loginV(){const cards=MAIN_ROLES.map(x=>`<button type="button" onclick="pick('${x.r}')" class="text-left rounded-2xl border-2 p-3 transition ${x.r===selRole?'border-forest bg-forest text-cream':'border-forest/15 bg-white/70 hover:border-gold'}"><span class="text-2xl">${x.i}</span><p class="font-semibold text-sm mt-1">${x.n}</p><p class="text-[11px] opacity-65">${x.d}</p></button>`).join('');const s=MAIN_ROLES.find(x=>x.r===selRole)||MAIN_ROLES[0];A.innerHTML=`<div class="max-w-md mx-auto px-5 py-8 rise"><button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back</button><div class="mt-4">${logo()}<h1 class="font-display font-black text-4xl text-forest mt-3">Welcome back</h1><p class="text-sm text-ink/60 mt-1">Resident / Gate / Runner / Society Login</p></div><div class="grid grid-cols-2 gap-3 mt-6">${cards}</div><form class="card mt-5 space-y-4" onsubmit="event.preventDefault();login(this.p.value,this.w.value,selRole,this.b)"><div><label class="lbl">Phone</label><input class="inp" name="p" inputmode="numeric" required placeholder="10-digit phone"></div><div><label class="lbl">Password</label><input class="inp" name="w" type="password" required placeholder="Password"></div><button name="b" class="btn b1 w-full !py-4">Log in as ${s.n}</button></form><div class="card mt-4 !bg-mint text-center"><p class="font-bold text-forest">Society Admin / RWA ho?</p><p class="text-sm text-ink/65 mt-1">Apni society abhi tak GharTak pe nahi hai?</p><button class="btn b2 w-full mt-3" onclick="nav('society-request')">🏢 Register Your Society →</button></div><p class="text-center text-sm mt-4">Resident ho? <button class="font-semibold text-forest underline" onclick="nav('register')">Join Your Society →</button></p></div>${footer()}`;}
+function pick(r){selRole=r;loginV()}
+function adminLoginV(){A.innerHTML=`<div class="max-w-md mx-auto px-5 py-12 rise"><button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back to Home</button><div class="mt-6 text-center"><div class="text-5xl">👑</div><h1 class="font-display font-black text-4xl text-forest mt-3">GharTak Admin</h1><p class="text-sm text-ink/60 mt-1">Only for GharTak Owner. Phone nahi chahiye, sirf Secret Password.</p></div><form class="card mt-6 space-y-4" onsubmit="event.preventDefault();adminLogin(this.p.value,this.b)"><div><label class="lbl">Admin Secret Password</label><input class="inp" name="p" type="password" required placeholder="GharTak@2026"></div><button name="b" class="btn b1 w-full !py-4">Open Admin Panel →</button></form><p class="text-center text-xs text-ink/50 mt-4">Society Admin ho? <button class="underline font-semibold" onclick="nav('login')">Main Login pe jao →</button></p></div>`;}
+function societyReqV(){A.innerHTML=`<div class="max-w-2xl mx-auto px-5 py-8 rise"><button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back</button><div class="mt-4">${logo()}<h1 class="font-display font-black text-4xl text-forest mt-3">Register Your Society</h1><p class="text-sm text-ink/60 mt-1">RWA / Secretary - Details bharo. Approve hote hi Society Code milega.</p></div><form class="card mt-6 space-y-5" onsubmit="event.preventDefault();submitSocietyReq(this)"><h3 class="font-display font-extrabold text-xl text-forest">🏢 Society Details</h3><div><label class="lbl">Society / Apartment Name *</label><input class="inp" name="societyName" required placeholder="Ex: Sunrise Residency"></div><div class="grid grid-cols-2 gap-3"><div><label class="lbl">City *</label><input class="inp" name="city" required placeholder="Pune"></div><div><label class="lbl">Total Flats *</label><input class="inp" name="totalFlats" type="number" required placeholder="240"></div></div><div><label class="lbl">Full Address *</label><input class="inp" name="address" required placeholder="Wakad Road, Pune"></div><div class="grid grid-cols-3 gap-3"><div><label class="lbl">Towers (comma) *</label><input class="inp" name="towers" placeholder="A,B,C,D" value="A,B,C,D"></div><div><label class="lbl">Total Watchmen *</label><input class="inp" name="watchmen" type="number" required placeholder="4"></div><div><label class="lbl">Runners Needed</label><input class="inp" name="runners" type="number" value="1"></div></div><h3 class="font-display font-extrabold text-xl text-forest pt-2">👤 Society Admin (Tumhara Login)</h3><div><label class="lbl">Your Full Name *</label><input class="inp" name="adminName" required placeholder="Ex: Ramesh Patil - Secretary"></div><div class="grid grid-cols-2 gap-3"><div><label class="lbl">Your Phone *</label><input class="inp" name="adminPhone" pattern="[0-9]{10}" maxlength="10" required placeholder="10-digit"></div><div><label class="lbl">Set Password *</label><input class="inp" name="adminPassword" type="password" minlength="6" required placeholder="Min 6 chars"></div></div><p id="sr_err" class="text-sm font-semibold text-red-700"></p><button name="b" class="btn b1 w-full !py-4">Submit Society Request →</button></form></div>`;}
+async function submitSocietyReq(f){const d=Object.fromEntries(new FormData(f));const body={societyName:d.societyName.trim(),city:d.city.trim(),address:d.address.trim(),totalFlats:Number(d.totalFlats),towers:d.towers,watchmen:Number(d.watchmen),runners:Number(d.runners||1),adminName:d.adminName.trim(),adminPhone:d.adminPhone.trim(),adminPassword:d.adminPassword};busy(f.b,1,'Sending...');try{await api('/api/society-requests','POST',body);toast('Request Sent! Approve hone pe Society Code milega.');nav('landing')}catch(e){document.getElementById('sr_err').textContent=e.message;toast(e.message,1);busy(f.b,0)}}
+async function regV(){await loadSocieties();const socOpts=ALL_SOC.length?ALL_SOC.map(s=>`<option value="${s._id}">${esc(s.name)} - ${esc(s.city)} - Towers: ${(s.towers||[]).join(',')}</option>`).join(''):`<option value="">No Approved Society Yet</option>`;A.innerHTML=`<div class="max-w-md mx-auto px-5 py-8 rise"><button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back</button><div class="mt-4">${logo()}<h1 class="font-display font-black text-4xl text-forest mt-3">Join Your Society</h1><p class="text-sm text-ink/60 mt-1">Sirf Resident. Society Code Society Admin se milega.</p></div><form class="card mt-5 space-y-4" onsubmit="event.preventDefault();register(this)"><div><label class="lbl">Full name</label><input class="inp" name="name" required placeholder="Aarav Mehta"></div><div><label class="lbl">Phone</label><input class="inp" name="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required placeholder="10-digit"></div><div><label class="lbl">Password</label><input class="inp" name="password" type="password" minlength="6" required placeholder="Min 6 chars"></div><div><label class="lbl">Select Your Society *</label><select class="inp" name="societyId" required>${socOpts}</select></div><div><label class="lbl">Society Code *</label><input class="inp" name="societyCode" required placeholder="Ex: SUNRISE123" style="text-transform:uppercase"></div><div class="grid grid-cols-2 gap-3"><div><label class="lbl">Tower *</label><select class="inp" name="tower"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option></select></div><div><label class="lbl">Flat no * - Ex: 303</label><input class="inp" name="flatNo" required placeholder="303"></div></div><p id="rerr" class="text-sm font-semibold text-red-700"></p><button name="b" class="btn b1 w-full !py-4">Join Society</button></form><p class="text-center text-sm mt-6">Already joined? <button class="font-semibold text-forest underline" onclick="nav('login')">Log in</button></p></div>`;}
+async function register(f){const d=Object.fromEntries(new FormData(f)),e=document.getElementById('rerr');e.textContent='';const body={name:d.name.trim(),phone:d.phone.trim(),password:d.password,societyId:d.societyId,societyCode:d.societyCode.trim(),flatNo:d.flatNo.trim(),tower:d.tower};busy(f.b,1,'Joining...');try{await api('/api/register','POST',body);busy(f.b,0);toast('Joined!');if(!(await login(body.phone,body.password,'RESIDENT',f.b))){nav('login')}}catch(x){e.textContent=x.message;toast(x.message,1);busy(f.b,0)}}
+function dash(){const r=U.role,m=r==='RESIDENT'||r==='RUNNER';const items=r==='RESIDENT'?[['📦','Parcels','top'],['🌴','Hold & return','sec2']]:[['🏃','Batch','top'],['✅','Delivered','sec2']];const bar=m?`<nav class="fixed bottom-0 inset-x-0 z-30 bg-forest text-cream" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-md mx-auto grid grid-cols-3">${items.map(x=>`<button class="py-3 text-xs font-semibold" onclick="jump('${x[2]}')"><div class="text-xl">${x[0]}</div>${x[1]}</button>`).join('')}<button class="py-3 text-xs font-semibold" onclick="logout()"><div class="text-xl">🚪</div>Log out</button></div></nav>`:'';A.innerHTML=`<header class="bg-forest text-cream sticky top-0 z-20"><div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">${logo('text-cream')}<div class="flex items-center gap-3"><span class="pill bg-gold text-ink">${tstr(r)}</span>${m?'':'<button class="btn b2 !py-2" onclick="logout()">Log out</button>'}</div></div></header><main id="main" class="max-w-5xl mx-auto px-4 py-5 space-y-5 ${m?'pb-28 max-w-md':'pb-10'}"><div class="sk"></div><div class="sk"></div><p class="text-center text-xs text-ink/50">Waking up server...</p></main>${bar}`;load()}
+function jump(id){id==='top'?window.scrollTo({top:0,behavior:'smooth'}):document.getElementById(id)?.scrollIntoView({behavior:'smooth'})}
+async function load(silent){const q='?societyId='+encodeURIComponent(sid())+'&role='+U.role+'&flatNo='+(U.flatNo||'')+'&tower='+(U.tower||''),r=U.role;try{const newParcels=list(await api('/api/parcels'+q));if(U.role==='RESIDENT' && D.parcels && newParcels.length>D.parcels.length && !silent) toast('🔔 Naya parcel aaya hai Gate se!');D.parcels=newParcels;if(r==='SOCIETY_ADMIN'||r==='SUPER_ADMIN')D.stats=await api('/api/admin/stats'+q);if(r==='SUPER_ADMIN'){D.soc=list(await api('/api/societies/all'));D.reqs=list(await api('/api/society-requests'))}if(r==='SOCIETY_ADMIN'){try{D.mySoc=await api('/api/societies/'+encodeURIComponent(sid()));D.staff=list(await api('/api/society/staff?societyId='+encodeURIComponent(sid())))}catch(e){}}if(r==='GATE'||r==='RUNNER'){try{CUR_SOC=await api('/api/societies/'+encodeURIComponent(sid()))}catch(e){}}}catch(e){if(!silent)toast(e.message,1);D.parcels=D.parcels||[]}draw();if((U.role==='RESIDENT'||U.role==='GATE'||U.role==='RUNNER') && !REFRESH_TIMER){REFRESH_TIMER=setInterval(()=>load(true),10000)}}
+function draw(){const el=document.getElementById('main');if(!el)return;el.innerHTML={GATE:gateV,RESIDENT:resV,RUNNER:runV,SOCIETY_ADMIN:adminV,SUPER_ADMIN:adminV}[U.role]();paintQR()}
+function towerOptions(selected){const towers=(CUR_SOC&&CUR_SOC.towers&&CUR_SOC.towers.length)?CUR_SOC.towers:['A','B','C','D'];return towers.map(t=>`<option ${selected===t?'selected':''}>${t}</option>`).join('')}
+function gateV(){const sel=(n,l,a)=>`<div><label class="lbl">${l}</label><select name="${n}" class="inp">${a.map(x=>`<option>${x}</option>`).join('')}</select></div>`;const inp=(n,l,ph,t='text')=>`<div><label class="lbl">${l}</label><input name="${n}" type="${t}" required placeholder="${ph}" class="inp"></div>`;const L=D.last,lp=L&&(L.parcel||L.data||L);const ok=L?`<div id="ok" class="rounded-3xl bg-mint border border-forest/15 p-5 rise text-center"><p class="font-semibold text-forest">Parcel logged! Turant Tower ${esc(lp.tower)}-${esc(lp.flatNo)} wale Resident ko mil gaya.</p><div class="flex justify-center mt-3">${qr(gid(lp),168)}</div><p class="font-display font-black text-5xl text-forest mt-3">${esc(gid(lp))}</p><p class="text-sm mt-2">Tower ${esc(lp.tower)} - Flat ${esc(lp.flatNo)} | OTP Resident ko batao: <b class="font-display text-2xl bg-gold px-3 py-1 rounded-xl ml-1">${esc(lp.otp||L.otp||'------')}</b></p><button class="btn b1 mt-4" onclick="printQR()">Print QR</button></div>`:'';const rec=(D.parcels||[]).slice().reverse().slice(0,8).map(p=>`<div class="card !p-4 flex justify-between items-center"><div><b class="font-display text-lg">${esc(gid(p))}</b><p class="text-xs text-ink/60">${esc(p.courier)} · Tower ${esc(p.tower)}-${esc(p.flatNo)} · ${esc(p.residentName)}</p></div>${badge(p)}</div>`).join('');return `<h1 class="font-display font-black text-3xl text-forest">Gate desk</h1><p class="text-sm text-ink/60">Society Towers: <b>${(CUR_SOC&&CUR_SOC.towers?CUR_SOC.towers.join(', '):'A,B,C,D')}</b></p>${ok}<form class="card grid sm:grid-cols-2 gap-4" onsubmit="event.preventDefault();intake(this)">${sel('courier','Courier',['Amazon','Flipkart','Delhivery','BlueDart','Myntra'])}${sel('category','Category',['Standard','Fragile','COD','Perishable','Documents'])}<div><label class="lbl">Tower *</label><select name="tower" class="inp">${towerOptions()}</select></div>${inp('flatNo','Flat no * - Ex: 303','303')}${inp('residentName','Resident name','Aarav Mehta')}${inp('residentPhone','Phone','9876543210','tel')}<div class="sm:col-span-2"><label class="lbl">Rack</label><input name="rack" required value="D - Shelf 1" class="inp"></div><button name="b" class="btn b1 sm:col-span-2 !py-4 text-base">Log parcel - Turant Resident ko jayega →</button></form><h2 class="font-display font-extrabold text-2xl text-forest">Recent intakes</h2><div class="grid sm:grid-cols-2 gap-3">${rec||empty('📭','No parcels yet','Log the first parcel above.')}</div>`;}
+function printQR(){const c=document.querySelector('#ok canvas'),L=D.last,lp=L&&(L.parcel||L.data||L);if(!c)return;const w=window.open('','_blank');if(!w)return toast('Allow pop-ups to print',1);w.document.write(`<body style="font-family:sans-serif;text-align:center;padding:24px"><img src="${c.toDataURL()}" width="260"><h1>${esc(gid(lp))}</h1><p>Tower ${esc(lp.tower)} - Flat ${esc(lp.flatNo)}</p></body>`);w.document.close();w.focus();setTimeout(()=>w.print(),300)}
+async function intake(f){const b=Object.fromEntries(new FormData(f));b.societyId=sid();delete b.b;busy(f.b,1,'Logging');try{D.last=await api('/api/parcels/intake','POST',b);toast('Parcel logged - Resident ko mil gaya!');D.parcels=list(await api('/api/parcels?societyId='+encodeURIComponent(sid())+'&role=GATE'));draw();window.scrollTo(0,0)}catch(e){toast(e.message,1);busy(f.b,0)}}
+function resV(){const mine=D.parcels||[];const today=new Date().toISOString().split('T')[0];const tomorrow=new Date(Date.now()+86400000).toISOString().split('T')[0];const cards=mine.map(p=>{const isHold=p.status==='On Hold'||p.holdMode;const isSch=p.status==='Scheduled'||p.deliveryDate;return `<div class="card rise"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b>${badge(p)}</div><p class="text-sm text-ink/65 mt-1">${esc(p.courier)} · ${esc(p.category)} · Rack ${esc(p.rack||'not set')} · Tower ${esc(p.tower)} - Flat ${esc(p.flatNo)}</p><p class="text-xs mt-1 ${isSch?'text-forest font-bold':isHold?'text-red-600 font-bold':'text-ink/60'}">${isHold?'⏸️ On Hold - Gate pe hi rahega':isSch?'✅ Delivery Scheduled: '+esc(p.deliveryDate||'')+' at '+esc(p.deliverySlot||p.slot):'🔔 Naya parcel Gate se aaya hai - Neeche Date + Slot select karo'}</p>${done(p)?'':`<div class="flex items-center gap-3 mt-3 rounded-2xl bg-cream p-3">${qr(gid(p),96)}<p class="text-xs text-ink/65">Ye QR Gate pe dikhao.</p></div>`}${done(p)?'<p class="mt-3 text-sm font-semibold text-forest">Delivered. Enjoy!</p>':`<div class="rounded-2xl bg-gold text-center py-5 mt-4"><p class="text-xs font-semibold">Delivery OTP - Sirf tumko dikh raha hai</p><p class="font-display font-black text-5xl tracking-[.3em] pl-[.3em] mt-1">${esc(p.otp||'------')}</p></div><div class="mt-4 space-y-3"><div><label class="lbl">📅 Preferred Delivery Date</label><input id="date_${pid(p)}" type="date" class="inp" min="${today}" value="${esc(p.deliveryDate||tomorrow)}"></div><div><label class="lbl">🕐 Preferred Time Slot</label><div class="grid grid-cols-3 gap-2">${SLOTS.map(s=>`<button type="button" id="slot_${pid(p)}_${s}" data-selected="${(p.deliverySlot||'')===s?'1':'0'}" class="btn !px-2 ${(p.deliverySlot||'')===s?'b1':'b3'}" onclick="pickSlot('${pid(p)}','${s}')">${s}</button>`).join('')}</div></div><button class="btn b1 w-full !py-3" onclick="bookWithDate('${pid(p)}',this)">✅ Confirm Delivery - Date + Slot</button><button class="btn ${isHold?'b2':'b3'} w-full !py-3" onclick="holdParcel('${pid(p)}',${isHold?'false':'true'},this)">${isHold?'▶️ Hold Hatao - Ab Deliver Karo':'⏸️ Hold Pe Rakho - Abhi Nahi Chahiye'}</button><p class="text-[11px] text-center text-ink/50">Hold pe rakhoge to parcel Gate pe hi rahega, Runner nahi aayega.</p></div>`}</div>`}).join('');return `<div><p class="text-sm text-ink/60">Hi ${esc(U.name||'there')}, Tower ${esc(U.tower||'')} - Flat ${esc(U.flatNo||'')}</p><h1 class="font-display font-black text-4xl text-forest">Your parcels (${mine.length})</h1><p class="text-xs text-ink/60 mt-1">Gate parcel log karte hi yaha aa jayega - Auto refresh har 10 sec me</p></div>${cards||empty('📦','Nothing waiting','Gate jab Tower '+esc(U.tower||'D')+'-'+esc(U.flatNo||'303')+' ka parcel log karega, to yaha turant aa jayega.')}<section id="sec2" class="card space-y-4"><h2 class="font-display font-extrabold text-2xl text-forest">Vacation Hold</h2><p class="text-xs text-ink/60">Baher ja rahe ho? Sab parcel Hold pe rakh do.</p><button class="btn b3 w-full" onclick="toggleHold()">Vacation Hold Toggle</button></section>`;}
+function pickSlot(id,slot){document.querySelectorAll(`[id^="slot_${id}_"]`).forEach(b=>{b.dataset.selected='0';b.className=b.className.replace('b1','b3')});const btn=document.getElementById('slot_'+id+'_'+slot);if(btn){btn.dataset.selected='1';btn.className=btn.className.replace('b3','b1')}}
+async function bookWithDate(id,b){const date=document.getElementById('date_'+id).value;if(!date)return toast('Pehle Date select karo',1);let slot='';document.querySelectorAll(`[id^="slot_${id}_"]`).forEach(el=>{if(el.dataset.selected==='1')slot=el.textContent.trim()});if(!slot){const p=D.parcels.find(x=>pid(x)===id);slot=p?.deliverySlot||'7-8 PM'}busy(b,1,'Confirming...');try{await api('/api/parcels/'+id+'/book-slot','POST',{deliveryDate:date,deliverySlot:slot});const p=D.parcels.find(x=>pid(x)===id);if(p){p.deliveryDate=date;p.deliverySlot=slot;p.slot=date+' '+slot;p.status='Scheduled';p.holdMode=false}toast('Delivery Scheduled: '+date+' '+slot);draw()}catch(e){toast(e.message,1);busy(b,0)}}
+async function holdParcel(id,hold,b){busy(b,1,'...');try{await api('/api/parcels/'+id+'/hold','POST',{hold});const p=D.parcels.find(x=>pid(x)===id);if(p){p.holdMode=hold;p.status=hold?'On Hold':'At Gate'}toast(hold?'Parcel Hold pe rakh diya':'Hold hat gaya');draw()}catch(e){toast(e.message,1);busy(b,0)}}
+function toggleHold(){localStorage.setItem('gh_hold',localStorage.getItem('gh_hold')==='1'?'0':'1');toast(localStorage.getItem('gh_hold')==='1'?'Vacation hold on':'Vacation hold off');draw()}
+function runV(){const all=D.parcels||[],todo=all.filter(p=>!done(p)).sort((a,b)=>tw(a).localeCompare(tw(b))||String(a.flatNo).localeCompare(String(b.flatNo),undefined,{numeric:true}));const dn=all.filter(done);const card=p=>`<div id="c${pid(p)}" class="card rise transition"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b><span class="pill bg-forest text-cream">Tower ${esc(tw(p))}</span></div><p class="mt-2 font-semibold">Tower ${esc(p.tower)} - Flat ${esc(p.flatNo)} · ${esc(p.residentName)}</p><p class="text-sm text-ink/65"><a class="underline" href="tel:${esc(p.residentPhone||p.phone)}">${esc(p.residentPhone||p.phone)}</a> · Date ${esc(p.deliveryDate||'not selected')} · Slot ${esc(p.deliverySlot||p.slot||'not booked')} · Rack ${esc(p.rack||'-')}</p><p class="text-xs ${p.status==='On Hold'?'text-red-600 font-bold':'text-ink/60'}">${p.status==='On Hold'?'⏸️ Resident ne Hold pe rakha hai - Mat jao':''}</p><p class="text-xs text-red-600 mt-1">OTP yaha nahi dikhega. Resident se door pe pucho.</p><button class="btn b3 !py-2 mt-3 w-full" onclick="openScan()">📷 Scan QR - Parcel Dhoondho</button><div class="flex gap-2 mt-3"><input id="o${pid(p)}" maxlength="6" inputmode="numeric" placeholder="6-digit OTP - Resident se pucho" class="inp text-center font-display font-bold text-xl tracking-[.3em]"><button class="btn b1 shrink-0" onclick="verify('${pid(p)}',this)">Verify & Deliver</button></div></div>`;return `<div><p class="text-sm text-ink/60">${todo.length} to deliver</p><h1 class="font-display font-black text-4xl text-forest">Delivery batch</h1></div>${todo.map(card).join('')||empty('🎉','Batch complete','No parcels left to deliver right now.')}<section id="sec2"><h2 class="font-display font-extrabold text-2xl text-forest mb-3">Delivered (${dn.length})</h2><div class="space-y-3">${dn.map(p=>`<div class="card !p-4 !bg-mint flex justify-between"><div><b>${esc(gid(p))}</b><p class="text-xs text-ink/60">Tower ${esc(tw(p))} - ${esc(p.flatNo)} · ${esc(p.residentName)}</p></div><span class="text-forest font-semibold text-sm">✓ Done</span></div>`).join('')||empty('📭','Nothing delivered yet','Completed drops will show here.')}</div></section>`;}
+async function verify(id,b){const otp=document.getElementById('o'+id).value.trim();if(otp.length!==6)return toast('Enter the 6-digit OTP from Resident',1);busy(b,1,'Checking');try{await api(`/api/parcels/${id}/verify-otp`,'POST',{otp});const p=D.parcels.find(x=>pid(x)===id);if(p)p.status='DELIVERED';toast('Delivered');draw()}catch(e){toast(e.message,1);busy(b,0)}}
+let stream=null;function sheet(h){document.getElementById('sheet').innerHTML=h?`<div class="fixed inset-0 z-40 bg-ink/50 flex items-end sm:items-center justify-center" onclick="if(event.target===this)closeScan()"><div class="rise w-full max-w-md bg-cream rounded-t-3xl sm:rounded-3xl p-5 max-h-[92vh] overflow-auto">${h}</div></div>`:''}function closeScan(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}sheet('')}async function openScan(){sheet(`<div class="flex justify-between items-center"><h3 class="font-display font-extrabold text-2xl text-forest">Scan parcel QR</h3><button class="btn b3 !py-2" onclick="closeScan()">Close</button></div><div class="mt-3 rounded-2xl overflow-hidden bg-ink aspect-square relative"><video id="vid" playsinline muted class="w-full h-full object-cover"></video><p id="vmsg" class="absolute inset-0 grid place-items-center text-cream text-sm p-6 text-center">Starting camera... Allow camera permission</p></div><p class="text-sm font-semibold text-forest mt-4">Camera not working? Type GT ID manually.</p><div class="flex gap-2 mt-2"><input id="mg" class="inp" placeholder="GT-1001" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')found(this.value)"><button class="btn b1" onclick="found(document.getElementById('mg').value)">Find parcel</button></div>`);const v=document.getElementById('vid'),m=document.getElementById('vmsg');try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});if(!document.getElementById('vid'))return closeScan();v.srcObject=stream;await v.play();m.style.display='none';const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});const tick=()=>{if(!document.getElementById('vid')||!stream)return;if(v.readyState===4&&v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,0,0);const d=x.getImageData(0,0,c.width,c.height);let r=null;try{r=window.jsQR&&jsQR(d.data,d.width,d.height)}catch(e){}if(r&&r.data){if(found(r.data))return;return setTimeout(()=>requestAnimationFrame(tick),1500)}}requestAnimationFrame(tick)};tick()}catch(e){m.textContent='Camera blocked. Allow camera in browser settings, or type GT ID below.'}}
+function found(t){const id=String(t||'').trim().toUpperCase().replace(/^GHARTAK:/,'');if(!id){toast('Enter a GT ID',1);return false}const p=(D.parcels||[]).find(x=>!done(x)&&String(gid(x)).toUpperCase()===id);if(!p){toast('No pending parcel '+id,1);return false}closeScan();const card=document.getElementById('c'+pid(p)),o=document.getElementById('o'+pid(p));if(card){card.scrollIntoView({behavior:'smooth',block:'center'});card.classList.add('ring-4','ring-gold')}if(o)o.focus();toast(gid(p)+' found. Ab Resident se OTP pucho.');return true}
+function towerManager(socId,towers){const list=(towers||[]).map(t=>`<span class="pill bg-forest text-cream">${esc(t)} <button onclick="removeTower('${socId}','${t}')" class="ml-1">✕</button></span>`).join(' ')||'<span class="text-sm text-ink/60">Koi Tower nahi</span>';return `<div class="card !p-4 mt-3"><h4 class="font-bold">🏢 Towers - Add / Remove</h4><p class="text-xs text-ink/60 mt-1">Jitne Tower hai utne add karo - Ex: D, E, F, G</p><div class="flex flex-wrap gap-2 mt-3">${list}</div><div class="flex gap-2 mt-3"><input id="newTower_${socId}" class="inp" placeholder="Naya Tower - Ex: E" maxlength="3" style="text-transform:uppercase"><button class="btn b1 shrink-0" onclick="addTower('${socId}')">+ Add Tower</button></div></div>`}
+async function addTower(socId){const v=document.getElementById('newTower_'+socId).value.trim();if(!v)return toast('Tower naam likho',1);try{await api('/api/societies/'+socId+'/add-tower','POST',{tower:v});toast('Tower '+v.toUpperCase()+' add ho gaya');await load()}catch(e){toast(e.message,1)}}
+async function removeTower(socId,t){if(!confirm('Tower '+t+' hatana hai?'))return;try{await api('/api/societies/'+socId+'/remove-tower','POST',{tower:t});toast('Tower '+t+' hat gaya');await load()}catch(e){toast(e.message,1)}}
+function adminV(){const P=D.parcels||[],s=D.stats||{};const k=[['Total parcels',s.total??P.length,'bg-forest text-cream'],['At gate',s.atGate??P.filter(p=>/GATE|RECEIVED/.test(st(p))).length,'bg-white/80'],['Scheduled today',s.scheduled??P.filter(p=>p.slot&&!done(p)).length,'bg-white/80'],['SLA alerts',s.sla??0,'bg-gold/30'],['Revenue','₹'+Number(s.revenue??0).toLocaleString('en-IN'),'bg-mint']];const rows=P.slice().sort((a,b)=>tw(a).localeCompare(tw(b))).map(p=>`<tr class="border-t border-forest/10"><td class="py-3 pr-3 font-display font-bold">${esc(gid(p))}</td><td class="pr-3">${esc(p.courier)}</td><td class="pr-3">Tower ${esc(tw(p))} - ${esc(p.flatNo)}</td><td class="pr-3">${esc(p.category)}</td><td class="pr-3">${esc(p.rack)}</td><td class="pr-3">${badge(p)}</td><td class="text-xs text-ink/50">${esc(p.deliveryDate||'-')} ${esc(p.deliverySlot||'')}</td></tr>`).join('');let reqSec='';if(U.role==='SUPER_ADMIN'){const reqs=D.reqs||[];const pending=reqs.filter(r=>r.status==='PENDING');reqSec=`<h2 class="font-display font-extrabold text-2xl text-forest">🏢 Society Requests (${pending.length} Pending)</h2><div class="grid gap-3">${reqs.length?reqs.map(r=>`<div class="card !p-4"><div class="flex justify-between gap-3 flex-wrap"><div><b class="font-display text-lg">${esc(r.societyName)}</b> <span class="pill ${r.status==='PENDING'?'bg-gold/30':r.status==='APPROVED'?'bg-mint text-forest':'bg-red-100'}">${esc(r.status)}</span><p class="text-sm text-ink/65 mt-1">${esc(r.city)} - ${esc(r.address)}</p><p class="text-sm">Flats: <b>${esc(r.totalFlats)}</b> | Towers: ${esc(r.towers)} | Watchmen: ${esc(r.watchmen)}</p><p class="text-sm">Admin: <b>${esc(r.adminName)}</b> - ${esc(r.adminPhone)}</p></div>${r.status==='PENDING'?`<div class="flex gap-2"><button class="btn b1 !py-2" onclick="approveReq('${r._id}',this)">Approve ✓</button><button class="btn b3 !py-2" onclick="rejectReq('${r._id}',this)">Reject</button></div>`:''}</div></div>`).join(''):empty('🏢','No society requests yet','Jab koi RWA Register Your Society karega, yaha dikhega.')}</div>`;}
+let editSec='';if(U.role==='SOCIETY_ADMIN'&&D.mySoc){const m=D.mySoc;editSec=`<div class="card"><h3 class="font-display font-extrabold text-xl text-forest">✏️ Edit My Society - ${esc(m.name)}</h3><p class="text-xs text-ink/60 mt-1">Society Code: <b class="text-forest text-sm">${esc(m.code||'')}</b> - Ye Code Residents ko do.</p><form class="grid sm:grid-cols-2 gap-3 mt-4" onsubmit="event.preventDefault();saveSociety('${m._id}',this)"><div><label class="lbl">Society Name</label><input class="inp" name="name" value="${esc(m.name)}"></div><div><label class="lbl">City</label><input class="inp" name="city" value="${esc(m.city)}"></div><div class="sm:col-span-2"><label class="lbl">Address</label><input class="inp" name="address" value="${esc(m.address||'')}"></div><div><label class="lbl">Total Flats</label><input class="inp" name="flats" type="number" value="${esc(m.flats||0)}"></div><div><label class="lbl">Watchmen</label><input class="inp" name="watchmen" type="number" value="${esc(m.watchmen||0)}"></div><div><label class="lbl">Plan</label><select class="inp" name="plan"><option ${m.plan==='Starter'?'selected':''}>Starter</option><option ${m.plan==='Growth'?'selected':''}>Growth</option></select></div><button class="btn b1 sm:col-span-2">Save My Society Changes</button></form>${towerManager(m._id,m.towers)}</div><div class="card"><h3 class="font-display font-extrabold text-xl text-forest">👷 Add Gate / Runner</h3><p class="text-xs text-ink/60 mt-1">Gate / Runner khud Register nahi kar sakte. Tum yaha se add karo.</p><form class="grid sm:grid-cols-2 gap-3 mt-4" onsubmit="event.preventDefault();addStaff(this)"><div><label class="lbl">Name</label><input class="inp" name="name" required placeholder="Ex: Ram - Guard"></div><div><label class="lbl">Role</label><select class="inp" name="role"><option>GATE</option><option>RUNNER</option></select></div><div><label class="lbl">Phone</label><input class="inp" name="phone" required placeholder="10-digit"></div><div><label class="lbl">Password</label><input class="inp" name="password" required placeholder="Min 6 chars"></div><button class="btn b1 sm:col-span-2">Add Staff</button></form><div class="mt-4 space-y-2">${(D.staff||[]).map(x=>`<div class="border rounded-xl p-3 flex justify-between text-sm"><span><b>${esc(x.name)}</b> - ${esc(x.role)} - ${esc(x.phone)}</span></div>`).join('')||'<p class="text-sm text-ink/60">Abhi koi staff nahi hai.</p>'}</div></div>`;}
+let soc='';if(U.role==='SUPER_ADMIN'){soc=`<h2 class="font-display font-extrabold text-2xl text-forest">All societies - Edit / Delete / Tower</h2><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${(D.soc||[]).map(x=>`<div class="card !p-4"><b class="font-display text-lg">${esc(x.name)}</b><p class="text-xs text-ink/60 mt-1">${esc(x.city||'')} - ${esc(x.flats||'')} Flats - ${esc(x.plan||'')} - Code: <b>${esc(x.code||'')}</b></p><p class="text-xs mt-1">Towers: <b>${(x.towers||[]).join(', ')}</b></p><div class="flex gap-2 mt-3"><button class="btn b3 !py-2 flex-1" onclick="editSocietyPopup('${x._id}')">Edit</button><button class="btn !py-2 !bg-red-600 !text-white flex-1" onclick="deleteSociety('${x._id}',this)">Delete</button></div><div id="edit_${x._id}"></div>${towerManager(x._id,x.towers)}</div>`).join('')||empty('🏢','No societies yet','Approved societies will show here.')}</div>`;}
+return `<h1 class="font-display font-black text-3xl text-forest">${U.role==='SUPER_ADMIN'?'Platform overview - GharTak Owner':'Society overview'}</h1>${U.role==='SUPER_ADMIN'?`<div class="card !p-4"><b>🔐 Super Admin Password</b><p class="text-xs text-ink/60">Default: GharTak@2026 - Badalna hai to Render Env me SUPER_ADMIN_PASSWORD badlo.</p></div>`:''}<div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${k.map((x,i)=>`<div class="rounded-2xl p-4 border border-forest/10 ${x[2]} ${i===0?'col-span-2 lg:col-span-1':''}"><p class="text-xs opacity-70">${x[0]}</p><p class="font-display font-black text-4xl mt-1">${x[1]}</p></div>`).join('')}</div>${editSec}${reqSec}<h2 class="font-display font-extrabold text-2xl text-forest">Inventory by tower - OTP Hidden</h2><div class="card overflow-x-auto">${rows?`<table class="w-full text-sm text-left min-w-[640px]"><thead class="text-xs text-ink/55"><tr><th class="pb-2">GT ID</th><th>Courier</th><th>Flat</th><th>Category</th><th>Rack</th><th>Status</th><th>Delivery Date + Slot</th></tr></thead><tbody>${rows}</tbody></table>`:empty('📭','No parcels logged','Parcels from gate desk appear here.')}</div>${soc}`;}
+async function saveSociety(id,f){const d=Object.fromEntries(new FormData(f));const body={name:d.name,city:d.city,address:d.address,flats:Number(d.flats),watchmen:Number(d.watchmen),plan:d.plan};try{await api('/api/societies/'+id,'PUT',body);toast('Society Updated ✓');await load()}catch(e){toast(e.message,1)}}
+function editSocietyPopup(id){const s=(D.soc||[]).find(x=>x._id===id);if(!s)return;document.getElementById('edit_'+id).innerHTML=`<form class="mt-3 space-y-2 bg-cream p-3 rounded-xl" onsubmit="event.preventDefault();saveSociety('${id}',this)"><input class="inp" name="name" value="${esc(s.name)}"><input class="inp" name="city" value="${esc(s.city)}"><input class="inp" name="address" value="${esc(s.address||'')}"><div class="grid grid-cols-2 gap-2"><input class="inp" name="flats" type="number" value="${esc(s.flats||0)}"><input class="inp" name="watchmen" type="number" value="${esc(s.watchmen||0)}"></div><select class="inp" name="plan"><option ${s.plan==='Starter'?'selected':''}>Starter</option><option ${s.plan==='Growth'?'selected':''}>Growth</option></select><button class="btn b1 w-full !py-2">Save Changes</button></form>`}
+async function deleteSociety(id,b){if(!confirm('Pakka delete karna hai?'))return;busy(b,1,'Deleting...');try{await api('/api/societies/'+id,'DELETE');toast('Society Deleted');await load()}catch(e){toast(e.message,1);busy(b,0)}}
+async function addStaff(f){const d=Object.fromEntries(new FormData(f));try{await api('/api/society/staff','POST',{societyId:sid(),name:d.name,phone:d.phone,password:d.password,role:d.role});toast(d.role+' Added ✓');await load()}catch(e){toast(e.message,1)}}
+async function approveReq(id,b){busy(b,1,'Approving...');try{const r=await api('/api/society-requests/'+id+'/approve','POST',{});toast('Approved! Society Code: '+r.code);await load()}catch(e){toast(e.message,1);busy(b,0)}}
+async function rejectReq(id,b){busy(b,1,'Rejecting...');try{await api('/api/society-requests/'+id+'/reject','POST',{});toast('Request Rejected');await load()}catch(e){toast(e.message,1);busy(b,0)}}
+go();</script></body></html>
