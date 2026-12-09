@@ -1,99 +1,276 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GHARTAK - Your Parcel. Your Time. Your Doorstep.</title><script src="https://cdn.tailwindcss.com/3.4.17"></script><style>body{font-family:Inter,system-ui,sans-serif;background:#F8FAFC} .inp{width:100%;border:1px solid #ddd;border-radius:10px;padding:10px 12px;font-size:14px;background:#fff} .inp:focus{outline:2px solid #059669} label.l{font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4px} .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px} .btn-g{background:#059669;color:#fff;font-weight:600;border-radius:999px;padding:12px} .btn-b{background:#0f172a;color:#fff;font-weight:600;border-radius:999px;padding:12px} .btn-l{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:10px 16px;font-size:13px} [hidden]{display:none!important}</style></head><body>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GharTak | Your Parcel. Your Time. Your Doorstep.</title>
+<meta name="theme-color" content="#0B3D2E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{forest:'#0B3D2E',cream:'#FFF8EC',gold:'#C9A227',ink:'#111111',mint:'#E6F4EA'},fontFamily:{display:['Fraunces','serif'],sans:['Inter','sans-serif']}}}}</script>
+<style type="text/tailwindcss">
+@layer components{
+.btn{@apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition active:scale-95 disabled:opacity-50 cursor-pointer}
+.b1{@apply bg-forest text-cream hover:bg-[#12523f]}
+.b2{@apply bg-gold text-ink hover:brightness-110}
+.b3{@apply border border-forest/25 text-forest hover:bg-forest/5}
+.card{@apply rounded-2xl bg-white/80 border border-forest/10 p-5 shadow-[0_10px_30px_-14px_rgba(11,61,46,.3)]}
+.inp{@apply w-full rounded-xl border border-forest/20 bg-white px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-gold}
+.lbl{@apply block text-xs font-semibold text-forest/70 mb-1}
+.pill{@apply rounded-full px-3 py-1 text-xs font-semibold}
+}
+html{scroll-behavior:smooth;background:#FFF8EC}
+body{font-family:Inter,sans-serif;color:#111;background:#FFF8EC}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.rise{animation:rise .6s both}
+@keyframes sh{0%{background-position:-200px 0}100%{background-position:200px 0}}
+.sk{background:linear-gradient(90deg,#0B3D2E10,#0B3D2E22,#0B3D2E10);background-size:400px;animation:sh 1.2s infinite;border-radius:1rem;height:110px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
 <div id="app"></div>
+<div id="sheet"></div>
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 pointer-events-none"></div>
 <script>
-const API='https://ghartak-backend-xyov.onrender.com';
-let USER=null, PARCELS=[], SOCIETIES=[], STATS=null;
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const toast=m=>{let t=document.createElement('div');t.className='fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-5 py-3 rounded-full z-[99]';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2500)};
+const API = 'https://ghartak-backend-xyov.onrender.com';
+const A = document.getElementById('app');
+const ROLES = [
+ {r:'SUPER_ADMIN',n:'Super Admin',i:'👑',d:'All societies',p:'9999999999',w:'ghar123'},
+ {r:'SOCIETY_ADMIN',n:'Society Admin',i:'🏢',d:'Your society',p:'8888888888',w:'society123'},
+ {r:'GATE',n:'Gate',i:'🛂',d:'Log parcels',p:'7777777777',w:'gate123'},
+ {r:'RESIDENT',n:'Resident',i:'🏠',d:'Pick a slot',p:'6666666666',w:'resident123'},
+ {r:'RUNNER',n:'Runner',i:'🏃',d:'Deliver batch',p:'5555555555',w:'runner123'}];
+const SLOTS = ['6-7 PM','7-8 PM','8-9 PM'];
+let U = null; try { U = JSON.parse(localStorage.getItem('gh_user')); } catch (e) {}
+if (U && !ROLES.some(x => x.r === U.role)) U = null;
+let view = U ? 'dash' : 'landing', selRole = 'RESIDENT', D = {};
 
-async function loadParcels(){
-  if(!USER) return;
-  let url=API+'/api/parcels?societyId='+USER.societyId+'&role='+USER.role+'&flatNo='+(USER.flatNo||'');
-  try{let r=await fetch(url); PARCELS=await r.json();}catch(e){PARCELS=[];}
-}
-async function loadStats(){
-  if(!USER) return;
-  try{let r=await fetch(API+'/api/admin/stats?societyId='+USER.societyId); STATS=await r.json();}catch(e){}
-}
-async function loadSocieties(){ try{let r=await fetch(API+'/api/societies'); SOCIETIES=await r.json();}catch(e){} }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api = async (p, m = 'GET', b) => {
+  const r = await fetch(API + p, {method: m, headers: {'Content-Type': 'application/json'}, body: b ? JSON.stringify(b) : undefined});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.message || j.error || 'Request failed (' + r.status + ')');
+  return j;
+};
+const list = j => Array.isArray(j) ? j : (j.parcels || j.data || j.societies || j.items || []);
+const sid = () => U.societyId || (U.society && (U.society._id || U.society.id)) || (typeof U.society === 'string' ? U.society : '') || '';
+const gid = p => p.gtId || p.gtCode || p.gt || p.code || p.id || p._id || 'GT-----';
+const pid = p => p._id || p.id;
+const st = p => String(p.status || 'AT_GATE').toUpperCase();
+const done = p => st(p) === 'DELIVERED';
+const tw = p => String(p.tower || '').toUpperCase();
+const tstr = s => String(s || '').replace(/_/g, ' ');
+const toast = (m, bad) => {
+  const t = document.getElementById('toast');
+  t.innerHTML = `<div class="rise rounded-full px-5 py-3 text-sm font-semibold shadow-xl ${bad ? 'bg-red-700 text-white' : 'bg-forest text-cream'}">${esc(m)}</div>`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.innerHTML = '', 3200);
+};
+const busy = (b, on, t) => { if (!b) return; if (on) { b.dataset.t = b.innerHTML; b.disabled = true; b.innerHTML = t || 'Please wait'; } else { b.disabled = false; b.innerHTML = b.dataset.t; } };
+const qr = s => {
+  let h = [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), g = '';
+  for (let i = 0; i < 81; i++) { h = (h * 1664525 + 1013904223) >>> 0; const x = i % 9, y = (i / 9) | 0, f = (x < 3 && y < 3) || (x > 5 && y < 3) || (x < 3 && y > 5); g += `<i class="${f || ((h >>> 29) & 1) ? 'bg-forest' : ''}"></i>`; }
+  return `<div class="grid grid-cols-9 w-28 h-28 p-2 bg-white rounded-xl gap-px shrink-0">${g}</div>`;
+};
+const logo = (c = 'text-forest') => `<span class="font-display font-black text-2xl ${c}">Ghar<span class="text-gold">Tak</span></span>`;
+const empty = (i, t, s) => `<div class="card text-center py-10"><div class="text-4xl mb-2">${i}</div><p class="font-display font-bold text-lg">${t}</p><p class="text-sm text-ink/60 mt-1">${s}</p></div>`;
+const badge = p => { const d = done(p); return `<span class="pill ${d ? 'bg-mint text-forest' : 'bg-gold/20 text-[#7a5f00]'}">${tstr(st(p))}</span>`; };
 
-function topBar(){
-  return `<header class="bg-white border-b sticky top-0 z-40"><div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between"><div class="flex items-center gap-2"><div class="w-9 h-9 bg-emerald-600 text-white rounded-lg flex items-center justify-center font-bold text-lg">G</div><div><p class="font-bold leading-none">GHARTAK</p><p class="text-[10px] text-slate-500">Your Parcel. Your Time. Your Doorstep.</p></div></div><div class="flex gap-2 items-center">${USER?`<span class="text-xs bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full font-semibold">${esc(USER.name)} - ${esc(USER.role)}</span><button onclick="logout()" class="btn-l !py-2">Logout</button>`:`<button onclick="showLogin()" class="bg-slate-900 text-white text-sm px-4 py-2 rounded-full">Login</button>`}</div></div></header>`;
-}
+function go() { window.scrollTo(0, 0); view === 'landing' ? landing() : view === 'login' ? loginV() : dash(); }
+function nav(v) { view = v; go(); }
 
-function landing(){
-  return topBar()+`
-  <section class="max-w-6xl mx-auto px-4 py-10 md:py-16 grid md:grid-cols-2 gap-10 items-center">
-    <div><p class="text-emerald-600 font-semibold text-sm">FOR GATED SOCIETIES • PUNE | MUMBAI | BENGALURU</p><h1 class="text-4xl md:text-6xl font-extrabold leading-[1.05] mt-3">Your Parcel.<br>Your Time.<br><span class="text-emerald-600">Your Doorstep.</span></h1><p class="text-slate-600 mt-4 leading-relaxed">No more gate calls. No more missed deliveries. GHARTAK takes your parcel at the gate, keeps it safe in a rack, and delivers it to your doorstep in your evening slot - with OTP proof.</p><div class="flex flex-wrap gap-3 mt-6"><button onclick="showLogin()" class="btn-g px-7">Login to Dashboard →</button><button onclick="document.getElementById('pricing').scrollIntoView({behavior:'smooth'})" class="btn-l !py-3">See Pricing</button></div><div class="grid grid-cols-3 gap-4 mt-8 border-t pt-6"><div><p class="font-bold text-2xl">500+</p><p class="text-xs text-slate-500">Parcels Delivered</p></div><div><p class="font-bold text-2xl">0 Lost</p><p class="text-xs text-slate-500">With Photo Proof</p></div><div><p class="font-bold text-2xl">15 min</p><p class="text-xs text-slate-500">Courier Time Saved</p></div></div></div>
-    <div class="card p-5"><p class="font-bold">Live Demo - Try Login</p><p class="text-sm text-slate-500 mt-1">Koi bhi role select karke login karo. Password neeche diya hai.</p><div class="grid gap-2 mt-4 text-sm">${[['SUPER_ADMIN','9999999999','ghar123','Super Admin - Saari Societies'],['SOCIETY_ADMIN','8888888888','society123','RWA Admin - Sunrise Residency'],['GATE','7777777777','gate123','Gate Guard - Intake'],['RESIDENT','6666666666','resident123','Resident - Flat A-402'],['RUNNER','5555555555','runner123','Runner - Delivery Partner']].map(r=>`<button onclick="quickLogin('${r[0]}','${r[1]}','${r[2]}')" class="text-left border rounded-xl p-3 hover:bg-emerald-50"><b>${r[3]}</b><br><span class="text-xs text-slate-500">Phone: ${r[1]} | Pass: ${r[2]}</span></button>`).join('')}</div></div>
+async function login(phone, password, role, btn) {
+  busy(btn, 1, 'Signing in. First load can take 30 seconds.');
+  try {
+    const j = await api('/api/login', 'POST', {phone, password, role});
+    U = j.user || j.data || j; if (!U.role) U.role = role;
+    if (!U.phone) U.phone = phone;
+    localStorage.setItem('gh_user', JSON.stringify(U));
+    D = {}; view = 'dash'; go();
+  } catch (e) { toast(e.message, 1); busy(btn, 0); }
+}
+function quick(i, b) { const x = ROLES[i]; login(x.p, x.w, x.r, b); }
+function logout() { localStorage.removeItem('gh_user'); U = null; D = {}; view = 'landing'; go(); }
+
+/* ---------- LANDING ---------- */
+function landing() {
+  const demo = ROLES.map((x, i) => `<button class="btn bg-white/10 text-cream border border-cream/20 hover:bg-white/20 flex-col !rounded-2xl !py-4 w-full" onclick="quick(${i},this)"><span class="text-2xl">${x.i}</span>${x.n}</button>`).join('');
+  const step = (i, t, d) => `<div class="card"><div class="w-14 h-14 rounded-2xl bg-forest text-3xl grid place-items-center mb-4">${i}</div><h3 class="font-display font-extrabold text-xl">${t}</h3><p class="text-sm text-ink/65 mt-2">${d}</p></div>`;
+  const plan = (n, p, u, f, hi) => `<div class="rounded-3xl p-6 ${hi ? 'bg-forest text-cream shadow-2xl md:-translate-y-3' : 'bg-white/80 border border-forest/10'}"><h3 class="font-display font-extrabold text-xl">${n}</h3><p class="font-display font-black text-5xl mt-3">₹${p}<span class="text-sm font-sans font-medium opacity-60">${u}</span></p><ul class="mt-5 space-y-2 text-sm">${f.map(x => `<li>✓ ${x}</li>`).join('')}</ul><button class="btn ${hi ? 'b2' : 'b1'} w-full mt-6" onclick="nav('login')">Get started</button></div>`;
+  A.innerHTML = `
+  <header class="max-w-6xl mx-auto px-5 py-5 flex items-center justify-between">${logo()}
+    <div class="flex gap-2"><a href="#pricing" class="btn b3 hidden sm:inline-flex">Pricing</a><button class="btn b1" onclick="nav('login')">Log in</button></div></header>
+  <section class="max-w-6xl mx-auto px-5 pt-6 pb-16 grid md:grid-cols-2 gap-10 items-center">
+    <div class="rise">
+      <h1 class="font-display font-black text-5xl sm:text-6xl leading-[1.02] text-forest">Your Parcel.<br>Your Time.<br>Your Doorstep.</h1>
+      <p class="mt-5 text-lg text-ink/70 max-w-md">Every parcel is logged at the gate, you pick the hour, and it reaches your door only when you share the OTP.</p>
+      <div class="mt-7 flex flex-wrap gap-3"><button class="btn b1 !px-7 !py-4" onclick="nav('login')">Log in to GharTak</button><a href="#demo" class="btn b3 !px-7 !py-4">Try a demo role</a></div>
+    </div>
+    <div class="relative flex justify-center rise" style="animation-delay:.15s">
+      <div class="absolute inset-6 rounded-[3rem] bg-gold/25 rotate-3"></div>
+      <div class="relative w-[270px] rounded-[2.6rem] bg-ink p-3 shadow-2xl -rotate-2">
+        <div class="rounded-[2rem] bg-cream p-4 h-[470px] overflow-hidden">
+          <p class="text-xs text-ink/50">Hi Aarav, Flat A-402</p>
+          <div class="card !p-4 mt-3"><div class="flex justify-between items-center"><b class="font-display text-xl">GT-1001</b><span class="pill bg-gold/20 text-[#7a5f00]">AT GATE</span></div><p class="text-xs text-ink/60 mt-1">Amazon · Standard · Rack A-Shelf 1</p></div>
+          <div class="rounded-2xl bg-gold mt-3 p-4 text-center"><p class="text-xs font-semibold">Your delivery OTP</p><p class="font-display font-black text-4xl tracking-[.25em] mt-1">482916</p></div>
+          <p class="text-xs font-semibold mt-4 mb-2">Pick your slot</p>
+          <div class="grid grid-cols-3 gap-2 text-xs font-semibold"><span class="rounded-full border border-forest/25 py-2 text-center">6-7 PM</span><span class="rounded-full bg-forest text-cream py-2 text-center">7-8 PM</span><span class="rounded-full border border-forest/25 py-2 text-center">8-9 PM</span></div>
+          <div class="mt-4 rounded-2xl bg-mint p-3 text-xs text-forest font-semibold">Slot booked. Runner arrives at 7:00 PM.</div>
+        </div>
+      </div>
+    </div>
   </section>
-  <section class="bg-white border-y"><div class="max-w-6xl mx-auto px-4 py-12 grid md:grid-cols-3 gap-6"><div class="card p-5"><p class="text-2xl">📦</p><h3 class="font-bold mt-2">Gate Intake in 10 Sec</h3><p class="text-sm text-slate-600 mt-1">Guard logs parcel, photo leta hai, rack assign hota hai, GT-XXXX banta hai.</p></div><div class="card p-5"><p class="text-2xl">🕖</p><h3 class="font-bold mt-2">Evening Slot Booking</h3><p class="text-sm text-slate-600 mt-1">Resident 6-7 PM, 7-8 PM, 8-9 PM me se slot book karta hai.</p></div><div class="card p-5"><p class="text-2xl">🔐</p><h3 class="font-bold mt-2">OTP Handover Proof</h3><p class="text-sm text-slate-600 mt-1">6-digit OTP ke bina parcel deliver nahi hoga. Pura audit trail banta hai.</p></div></div></section>
-  <section id="pricing" class="max-w-6xl mx-auto px-4 py-12"><h2 class="text-3xl font-bold text-center">Pricing - Society + Resident</h2><div class="grid md:grid-cols-3 gap-6 mt-8"><div class="card p-6"><p class="font-bold">Starter</p><p class="text-3xl font-extrabold mt-2">₹2,999<span class="text-sm font-normal">/month</span></p><p class="text-sm text-slate-500 mt-1">Upto 150 Flats</p><ul class="text-sm mt-4 space-y-2"><li>✓ Gate Intake + QR</li><li>✓ Resident Alerts</li><li>✓ OTP Handover</li></ul></div><div class="card p-6 border-emerald-500 !border-2 relative"><span class="absolute -top-3 left-4 bg-emerald-600 text-white text-xs px-3 py-1 rounded-full">MOST POPULAR</span><p class="font-bold">Growth</p><p class="text-3xl font-extrabold mt-2">₹5,999<span class="text-sm font-normal">/month</span></p><p class="text-sm text-slate-500 mt-1">150-500 Flats</p><ul class="text-sm mt-4 space-y-2"><li>✓ Sab kuch Starter wala</li><li>✓ Runner Batch Routes</li><li>✓ SLA Alerts + Audit Trail</li><li>✓ COD Wallet</li></ul></div><div class="card p-6"><p class="font-bold">GharTak Pass - Resident</p><p class="text-3xl font-extrabold mt-2">₹149<span class="text-sm font-normal">/month</span></p><p class="text-sm text-slate-500 mt-1">Ya ₹15 / delivery</p><ul class="text-sm mt-4 space-y-2"><li>✓ Unlimited Doorstep Delivery</li><li>✓ Priority Evening Slot</li><li>✓ Vacation Hold Mode</li><li>✓ Return Pickup</li></ul></div></div></section>
-  <footer class="bg-slate-900 text-white py-8"><div class="max-w-6xl mx-auto px-4 text-center text-sm text-white/70">GHARTAK - Made for Indian Societies | Sunrise Residency, Pune</div></footer>`;
+  <section class="bg-forest text-cream"><div class="max-w-6xl mx-auto px-5 py-10 grid grid-cols-3 gap-4 text-center">
+    ${[['500+', 'Parcels delivered'], ['0', 'Parcels lost'], ['15 min', 'Saved per parcel']].map(x => `<div><p class="font-display font-black text-4xl sm:text-6xl text-gold">${x[0]}</p><p class="text-xs sm:text-sm opacity-75 mt-1">${x[1]}</p></div>`).join('')}</div></section>
+  <section class="max-w-6xl mx-auto px-5 py-16">
+    <h2 class="font-display font-black text-4xl text-forest">From the gate to your door in three steps</h2>
+    <div class="grid md:grid-cols-3 gap-5 mt-8">${step('🛂', 'Gate Intake', 'The guard logs the courier, flat and rack. A GT ID is generated at once.')}${step('📅', 'Slot Booking', 'The resident picks 6-7, 7-8 or 8-9 PM. No more waiting at home all day.')}${step('🔐', 'OTP Delivery', 'The runner delivers in tower order and hands over only against your OTP.')}</div>
+  </section>
+  <section id="pricing" class="max-w-6xl mx-auto px-5 pb-16">
+    <h2 class="font-display font-black text-4xl text-forest">Simple pricing</h2>
+    <div class="grid md:grid-cols-3 gap-5 mt-8 items-start">
+      ${plan('Society Starter', '2,999', '/month', ['Gate intake and GT IDs', 'Resident slot booking', 'OTP delivery'])}
+      ${plan('Society Growth', '5,999', '/month', ['Everything in Starter', 'Runner batches by tower', 'Admin stats and SLA alerts'], 1)}
+      ${plan('GharTak Pass', '149', '/month', ['For residents', 'Priority evening slots', 'Return pickup scheduling'])}
+    </div>
+  </section>
+  <section id="demo" class="bg-forest"><div class="max-w-6xl mx-auto px-5 py-14">
+    <h2 class="font-display font-black text-4xl text-cream">See it as each role</h2>
+    <p class="text-cream/70 mt-2 text-sm">One tap logs you in with demo credentials.</p>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-6">${demo}</div></div></section>
+  <footer class="text-center text-xs text-ink/50 py-8">${logo()}<p class="mt-1">Your Parcel. Your Time. Your Doorstep.</p></footer>`;
 }
 
-function loginPage(){
-  return topBar()+`<div class="max-w-md mx-auto px-4 py-10"><div class="card p-6"><h2 class="text-2xl font-bold">Login to GHARTAK</h2><p class="text-sm text-slate-500 mt-1">Apna Role select karo. Wahi panel khulega.</p><div class="grid gap-4 mt-5"><div><label class="l">Select Role *</label><select id="lg_role" class="inp"><option value="SUPER_ADMIN">Super Admin</option><option value="SOCIETY_ADMIN">Society / RWA Admin</option><option value="GATE">Gate Desk / Security</option><option value="RESIDENT">Resident / Customer</option><option value="RUNNER">Runner / Delivery Partner</option></select></div><div><label class="l">Phone Number *</label><input id="lg_phone" class="inp" placeholder="Ex: 6666666666" inputmode="tel"></div><div><label class="l">Password *</label><input id="lg_pass" type="password" class="inp" placeholder="Password"></div><button onclick="doLogin()" class="btn-g w-full">Login →</button><p id="lg_err" class="text-sm text-red-600"></p></div><div class="mt-4 bg-slate-50 rounded-xl p-4 text-xs space-y-1"><p><b>Demo Logins:</b></p><p>Super Admin: 9999999999 / ghar123</p><p>Society: 8888888888 / society123</p><p>Gate: 7777777777 / gate123</p><p>Resident: 6666666666 / resident123</p><p>Runner: 5555555555 / runner123</p></div></div></div>`;
+/* ---------- LOGIN ---------- */
+function loginV() {
+  const cards = ROLES.map(x => `<button type="button" onclick="pick('${x.r}')" class="text-left rounded-2xl border-2 p-3 transition ${x.r === selRole ? 'border-forest bg-forest text-cream' : 'border-forest/15 bg-white/70 hover:border-gold'}"><span class="text-2xl">${x.i}</span><p class="font-semibold text-sm mt-1">${x.n}</p><p class="text-[11px] opacity-65">${x.d}</p></button>`).join('');
+  const s = ROLES.find(x => x.r === selRole);
+  A.innerHTML = `<div class="max-w-md mx-auto px-5 py-8 rise">
+    <button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back</button>
+    <div class="mt-4">${logo()}<h1 class="font-display font-black text-4xl text-forest mt-3">Welcome back</h1><p class="text-sm text-ink/60 mt-1">Choose how you use GharTak.</p></div>
+    <div class="grid grid-cols-2 gap-3 mt-6">${cards}</div>
+    <form class="card mt-5 space-y-4" onsubmit="event.preventDefault();login(this.p.value,this.w.value,selRole,this.b)">
+      <div><label class="lbl">Phone</label><input class="inp" name="p" inputmode="numeric" required value="${s.p}"></div>
+      <div><label class="lbl">Password</label><input class="inp" name="w" type="password" required value="${s.w}"></div>
+      <button name="b" class="btn b1 w-full !py-4">Log in as ${s.n}</button>
+    </form>
+    <div class="mt-4 rounded-2xl bg-mint p-4 text-sm text-forest"><b>Demo credentials</b><br>${s.n}: ${s.p} / ${s.w}</div></div>`;
+}
+function pick(r) { selRole = r; loginV(); }
+
+/* ---------- DASHBOARD SHELL ---------- */
+function dash() {
+  const r = U.role, m = r === 'RESIDENT' || r === 'RUNNER';
+  const items = r === 'RESIDENT' ? [['📦', 'Parcels', 'top'], ['🌴', 'Hold & return', 'sec2']] : [['🏃', 'Batch', 'top'], ['✅', 'Delivered', 'sec2']];
+  const bar = m ? `<nav class="fixed bottom-0 inset-x-0 z-30 bg-forest text-cream" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-md mx-auto grid grid-cols-3">${items.map(x => `<button class="py-3 text-xs font-semibold" onclick="jump('${x[2]}')"><div class="text-xl">${x[0]}</div>${x[1]}</button>`).join('')}<button class="py-3 text-xs font-semibold" onclick="logout()"><div class="text-xl">🚪</div>Log out</button></div></nav>`.replace('grid-cols-3', 'grid-cols-3') : '';
+  A.innerHTML = `<header class="bg-forest text-cream sticky top-0 z-20"><div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">${logo('text-cream')}<div class="flex items-center gap-3"><span class="pill bg-gold text-ink">${tstr(r)}</span>${m ? '' : '<button class="btn b2 !py-2" onclick="logout()">Log out</button>'}</div></div></header>
+  <main id="main" class="max-w-5xl mx-auto px-4 py-5 space-y-5 ${m ? 'pb-28 max-w-md' : 'pb-10'}"><div class="sk"></div><div class="sk"></div><p class="text-center text-xs text-ink/50">Waking up the server. This can take up to 30 seconds.</p></main>${bar}`;
+  load();
+}
+function jump(id) { id === 'top' ? window.scrollTo({top: 0, behavior: 'smooth'}) : document.getElementById(id)?.scrollIntoView({behavior: 'smooth'}); }
+async function load() {
+  const q = '?societyId=' + encodeURIComponent(sid()), r = U.role;
+  try {
+    D.parcels = list(await api('/api/parcels' + q));
+    if (r === 'SOCIETY_ADMIN' || r === 'SUPER_ADMIN') D.stats = await api('/api/admin/stats' + q);
+    if (r === 'SUPER_ADMIN') D.soc = list(await api('/api/societies'));
+  } catch (e) { toast(e.message, 1); D.parcels = D.parcels || []; }
+  draw();
+}
+function draw() {
+  const el = document.getElementById('main'); if (!el) return;
+  el.innerHTML = {GATE: gateV, RESIDENT: resV, RUNNER: runV, SOCIETY_ADMIN: adminV, SUPER_ADMIN: adminV}[U.role]();
 }
 
-function gatePage(){
-  return topBar()+`<div class="max-w-4xl mx-auto px-4 py-6"><h1 class="text-2xl font-bold">Gate Desk - Parcel Intake</h1><p class="text-sm text-slate-500">10 second me parcel log karo.</p><div class="grid md:grid-cols-2 gap-6 mt-5"><div class="card p-5"><h3 class="font-bold">New Parcel Intake</h3><div class="grid gap-3 mt-4"><div><label class="l">Courier *</label><select id="g_courier" class="inp"><option>Amazon</option><option>Flipkart</option><option>Delhivery</option><option>BlueDart</option><option>Myntra</option><option>Other</option></select></div><div class="grid grid-cols-2 gap-3"><div><label class="l">Flat No *</label><input id="g_flat" class="inp" placeholder="Ex: A-402"></div><div><label class="l">Tower</label><select id="g_tower" class="inp"><option>A</option><option>B</option><option>C</option></select></div></div><div><label class="l">Resident Name</label><input id="g_name" class="inp" placeholder="Ex: Pranav Thakare"></div><div><label class="l">Resident Phone</label><input id="g_phone" class="inp" placeholder="10-digit"></div><div><label class="l">Category</label><select id="g_cat" class="inp"><option>Standard</option><option>Fragile</option><option>COD</option><option>Perishable</option><option>Documents</option></select></div><div id="g_codBox" hidden><label class="l">COD Amount (Rs.)</label><input id="g_cod" type="number" class="inp" placeholder="Ex: 1299"></div><div><label class="l">Rack Assignment</label><select id="g_rack" class="inp"><option>A - Shelf 1</option><option>A - Shelf 2</option><option>B - Shelf 1</option><option>B - Shelf 2</option><option>C - Shelf 1</option></select></div><button onclick="doIntake()" class="btn-g w-full">Generate GT-XXXX + Save →</button></div></div><div><div class="card p-5"><h3 class="font-bold">Recent Intakes at Gate (${PARCELS.length})</h3><div class="grid gap-3 mt-3">${PARCELS.slice(0,10).map(p=>`<div class="border rounded-xl p-3 text-sm"><div class="flex justify-between"><b>${esc(p.gtId)}</b><span class="text-xs bg-yellow-100 px-2 py-0.5 rounded-full">${esc(p.status)}</span></div><p class="mt-1">${esc(p.courier)} - Flat ${esc(p.flatNo)} - ${esc(p.category)}</p><p class="text-xs text-slate-500">Rack: ${esc(p.rack)} | OTP: <b>${esc(p.otp)}</b></p></div>`).join('')||'<p class="text-sm text-slate-500">No parcels yet.</p>'}</div></div></div></div></div>`;
+/* ---------- GATE ---------- */
+function gateV() {
+  const sel = (n, l, a) => `<div><label class="lbl">${l}</label><select name="${n}" class="inp">${a.map(x => `<option>${x}</option>`).join('')}</select></div>`;
+  const inp = (n, l, ph, t = 'text') => `<div><label class="lbl">${l}</label><input name="${n}" type="${t}" required placeholder="${ph}" class="inp"></div>`;
+  const L = D.last, lp = L && (L.parcel || L.data || L);
+  const ok = L ? `<div class="rounded-3xl bg-mint border border-forest/15 p-5 rise"><p class="font-semibold text-forest">Parcel logged. Share the OTP with the resident.</p><div class="flex items-center gap-4 mt-3">${qr(gid(lp))}<div><p class="font-display font-black text-5xl text-forest">${esc(gid(lp))}</p><p class="text-sm mt-2">OTP <b class="font-display text-3xl tracking-[.2em] bg-gold px-3 py-1 rounded-xl ml-1">${esc(lp.otp || L.otp || '------')}</b></p></div></div></div>` : '';
+  const rec = (D.parcels || []).slice().reverse().slice(0, 8).map(p => `<div class="card !p-4 flex justify-between items-center"><div><b class="font-display text-lg">${esc(gid(p))}</b><p class="text-xs text-ink/60">${esc(p.courier)} · ${esc(p.tower)}-${esc(p.flatNo)} · ${esc(p.residentName)}</p></div>${badge(p)}</div>`).join('');
+  return `<h1 class="font-display font-black text-3xl text-forest">Gate desk</h1>${ok}
+  <form class="card grid sm:grid-cols-2 gap-4" onsubmit="event.preventDefault();intake(this)">
+    ${sel('courier', 'Courier', ['Amazon', 'Flipkart', 'Delhivery', 'BlueDart', 'Myntra'])}${sel('category', 'Category', ['Standard', 'Fragile', 'COD', 'Perishable', 'Documents'])}
+    ${inp('flatNo', 'Flat no', '402')}${sel('tower', 'Tower', ['A', 'B', 'C'])}
+    ${inp('residentName', 'Resident name', 'Aarav Mehta')}${inp('phone', 'Phone', '9876543210', 'tel')}
+    <div class="sm:col-span-2"><label class="lbl">Rack</label><input name="rack" required value="A-Shelf 1" class="inp"></div>
+    <button name="b" class="btn b1 sm:col-span-2 !py-4 text-base">Log parcel</button></form>
+  <h2 class="font-display font-extrabold text-2xl text-forest">Recent intakes</h2>
+  <div class="grid sm:grid-cols-2 gap-3">${rec || empty('📭', 'No parcels yet', 'Log the first parcel above.')}</div>`;
+}
+async function intake(f) {
+  const b = Object.fromEntries(new FormData(f)); b.societyId = sid(); delete b.b;
+  busy(f.b, 1, 'Logging');
+  try { D.last = await api('/api/parcels/intake', 'POST', b); toast('Parcel logged'); D.parcels = list(await api('/api/parcels?societyId=' + encodeURIComponent(sid()))); draw(); window.scrollTo(0, 0); }
+  catch (e) { toast(e.message, 1); busy(f.b, 0); }
 }
 
-function residentPage(){
-  const my = PARCELS;
-  return topBar()+`<div class="max-w-4xl mx-auto px-4 py-6"><div class="flex justify-between items-center"><div><h1 class="text-2xl font-bold">Hi ${esc(USER.name)} 👋</h1><p class="text-sm text-slate-500">Flat ${esc(USER.flatNo||'')} - Sunrise Residency</p></div><label class="flex gap-2 items-center text-sm bg-white border rounded-full px-4 py-2"><input type="checkbox" id="holdTog" onchange="toggleHold(this.checked)"> Vacation Hold Mode</label></div><div class="grid md:grid-cols-2 gap-4 mt-5">${my.length?my.map(p=>`<div class="card p-5"><div class="flex justify-between"><b class="text-lg">${esc(p.gtId)}</b><span class="text-xs bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full">${esc(p.status)}</span></div><p class="text-sm mt-1">${esc(p.courier)} - ${esc(p.category)} ${p.codAmount?` - COD ₹${p.codAmount}`:''}</p><p class="text-xs text-slate-500 mt-1">Rack: ${esc(p.rack)} | Slot: ${esc(p.slot||'Not Booked')}</p><div class="mt-3 bg-slate-900 text-white rounded-xl p-4 text-center"><p class="text-xs text-white/70">HANDOVER OTP</p><p class="text-3xl font-extrabold tracking-[0.3em]">${esc(p.otp)}</p><p class="text-[11px] text-white/60 mt-1">Runner ko yahi OTP batana hai</p></div><div class="flex gap-2 mt-3"><button onclick="bookSlot('${p._id}','6-7 PM')" class="btn-l flex-1 !py-2">6-7 PM</button><button onclick="bookSlot('${p._id}','7-8 PM')" class="btn-l flex-1 !py-2">7-8 PM</button><button onclick="bookSlot('${p._id}','8-9 PM')" class="btn-l flex-1 !py-2">8-9 PM</button></div>${p.status!=='Delivered'?`<button onclick="markHold('${p._id}',true)" class="w-full mt-2 text-xs underline">Put on Hold</button>`:''}</div>`).join(''):`<div class="card p-6 text-center col-span-2"><p class="text-2xl">📦</p><p class="font-bold mt-2">No parcels right now</p><p class="text-sm text-slate-500">Jab gate pe parcel aayega, yaha dikhega.</p></div>`}</div><div class="card p-5 mt-6"><h3 class="font-bold">Return Pickup Scheduler</h3><p class="text-sm text-slate-500">Koi parcel return karna hai? Date select karo, runner flat se pick kar lega.</p><div class="flex gap-2 mt-3"><input type="date" id="ret_date" class="inp"><button onclick="toast('Return Pickup Scheduled! Runner will come on '+($('ret_date').value||'selected date'))" class="btn-b px-6 !py-2.5 text-sm whitespace-nowrap">Schedule Pickup</button></div></div></div>`;
+/* ---------- RESIDENT ---------- */
+function resV() {
+  const mine = (D.parcels || []).filter(p => String(p.flatNo).toLowerCase() === String(U.flatNo || '').toLowerCase());
+  const hold = localStorage.getItem('gh_hold') === '1', ret = localStorage.getItem('gh_return') || '';
+  const cards = mine.map(p => `<div class="card rise"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b>${badge(p)}</div>
+    <p class="text-sm text-ink/65 mt-1">${esc(p.courier)} · ${esc(p.category)} · Rack ${esc(p.rack || 'not set')}</p>
+    ${done(p) ? '<p class="mt-3 text-sm font-semibold text-forest">Delivered. Enjoy!</p>' : `
+    <div class="rounded-2xl bg-gold text-center py-5 mt-4"><p class="text-xs font-semibold">Delivery OTP. Share only at your door.</p><p class="font-display font-black text-5xl tracking-[.3em] pl-[.3em] mt-1">${esc(p.otp || '------')}</p></div>
+    <p class="text-xs font-semibold mt-4 mb-2">${p.slot ? 'Slot booked: ' + esc(p.slot) : 'Pick your delivery slot'}</p>
+    <div class="grid grid-cols-3 gap-2">${SLOTS.map(s => `<button class="btn !px-2 ${p.slot === s ? 'b1' : 'b3'}" onclick="book('${pid(p)}','${s}',this)">${s}</button>`).join('')}</div>`}</div>`).join('');
+  return `<div><p class="text-sm text-ink/60">Hi ${esc(U.name || 'there')}, Flat ${esc((U.tower ? U.tower + '-' : '') + (U.flatNo || ''))}</p><h1 class="font-display font-black text-4xl text-forest">Your parcels</h1></div>
+  ${cards || empty('📦', 'Nothing waiting', 'When a parcel reaches the gate it will appear here with its OTP.')}
+  <section id="sec2" class="card space-y-4"><h2 class="font-display font-extrabold text-2xl text-forest">Away or returning?</h2>
+    <div class="flex items-center justify-between"><div><b>Vacation hold</b><p class="text-xs text-ink/60">Parcels wait at the gate until you are back.</p></div>
+      <button onclick="toggleHold()" class="w-14 h-8 rounded-full p-1 transition ${hold ? 'bg-forest' : 'bg-ink/20'}"><span class="block w-6 h-6 rounded-full bg-white transition ${hold ? 'translate-x-6' : ''}"></span></button></div>
+    <div><label class="lbl">Return pickup date</label><div class="flex gap-2"><input id="rd" type="date" class="inp" value="${esc(ret)}"><button class="btn b2" onclick="schedRet()">Schedule</button></div>${ret ? `<p class="text-xs text-forest mt-2">Pickup scheduled for ${esc(ret)}</p>` : ''}</div></section>`;
+}
+async function book(id, slot, b) {
+  busy(b, 1, '...');
+  try { await api(`/api/parcels/${id}/book-slot`, 'POST', {slot}); const p = D.parcels.find(x => pid(x) === id); if (p) p.slot = slot; toast('Slot booked for ' + slot); draw(); }
+  catch (e) { toast(e.message, 1); busy(b, 0); }
+}
+function toggleHold() { localStorage.setItem('gh_hold', localStorage.getItem('gh_hold') === '1' ? '0' : '1'); toast(localStorage.getItem('gh_hold') === '1' ? 'Vacation hold on' : 'Vacation hold off'); draw(); }
+function schedRet() { const v = document.getElementById('rd').value; if (!v) return toast('Pick a date first', 1); localStorage.setItem('gh_return', v); toast('Return pickup scheduled'); draw(); }
+
+/* ---------- RUNNER ---------- */
+function runV() {
+  const all = D.parcels || [], todo = all.filter(p => !done(p)).sort((a, b) => tw(a).localeCompare(tw(b)) || String(a.flatNo).localeCompare(String(b.flatNo), undefined, {numeric: true}));
+  const dn = all.filter(done);
+  const card = p => `<div class="card rise"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b><span class="pill bg-forest text-cream">Tower ${esc(tw(p))}</span></div>
+    <p class="mt-2 font-semibold">Flat ${esc(p.flatNo)} · ${esc(p.residentName)}</p>
+    <p class="text-sm text-ink/65"><a class="underline" href="tel:${esc(p.phone)}">${esc(p.phone)}</a> · Slot ${esc(p.slot || 'not booked')} · Rack ${esc(p.rack || '-')}</p>
+    <div class="flex gap-2 mt-4"><input id="o${pid(p)}" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" class="inp text-center font-display font-bold text-xl tracking-[.3em]"><button class="btn b1 shrink-0" onclick="verify('${pid(p)}',this)">Verify & Deliver</button></div></div>`;
+  return `<div><p class="text-sm text-ink/60">${todo.length} to deliver</p><h1 class="font-display font-black text-4xl text-forest">Delivery batch</h1></div>
+  ${todo.map(card).join('') || empty('🎉', 'Batch complete', 'No parcels left to deliver right now.')}
+  <section id="sec2"><h2 class="font-display font-extrabold text-2xl text-forest mb-3">Delivered (${dn.length})</h2><div class="space-y-3">${dn.map(p => `<div class="card !p-4 !bg-mint flex justify-between"><div><b>${esc(gid(p))}</b><p class="text-xs text-ink/60">${esc(tw(p))}-${esc(p.flatNo)} · ${esc(p.residentName)}</p></div><span class="text-forest font-semibold text-sm">✓ Done</span></div>`).join('') || empty('📭', 'Nothing delivered yet', 'Completed drops will show here.')}</div></section>`;
+}
+async function verify(id, b) {
+  const otp = document.getElementById('o' + id).value.trim();
+  if (otp.length !== 6) return toast('Enter the 6-digit OTP', 1);
+  busy(b, 1, 'Checking');
+  try { await api(`/api/parcels/${id}/verify-otp`, 'POST', {otp}); const p = D.parcels.find(x => pid(x) === id); if (p) p.status = 'DELIVERED'; toast('Delivered'); draw(); }
+  catch (e) { toast(e.message, 1); busy(b, 0); }
 }
 
-function runnerPage(){
-  const todo = PARCELS.filter(p=>p.status!=='Delivered');
-  const done = PARCELS.filter(p=>p.status==='Delivered');
-  return topBar()+`<div class="max-w-4xl mx-auto px-4 py-6"><h1 class="text-2xl font-bold">Runner - Batch Delivery</h1><p class="text-sm text-slate-500">Tower-wise sorted. OTP verify karke hi deliver karo.</p><div class="grid gap-3 mt-5"><h3 class="font-bold">To Deliver (${todo.length}) - Tower A → B → C</h3>${todo.length?todo.sort((a,b)=>a.tower.localeCompare(b.tower)).map(p=>`<div class="card p-4"><div class="flex justify-between gap-3"><div><p class="font-bold">${esc(p.gtId)} - Tower ${esc(p.tower)} - Flat ${esc(p.flatNo)}</p><p class="text-sm text-slate-600">${esc(p.courier)} - ${esc(p.category)} - Slot: ${esc(p.slot||'Not Booked')} - Rack: ${esc(p.rack)}</p><p class="text-sm">${esc(p.residentName)} - ${esc(p.residentPhone)}</p></div><span class="text-xs bg-yellow-100 px-2 py-1 rounded-full h-fit">${esc(p.status)}</span></div><div class="flex gap-2 mt-3"><input id="otp_${p._id}" class="inp !w-36 text-center tracking-widest" placeholder="6-digit OTP" maxlength="6" inputmode="numeric"><button onclick="verifyOTP('${p._id}')" class="bg-emerald-600 text-white px-5 py-2.5 rounded-full text-sm font-semibold">Verify & Deliver ✓</button></div></div>`).join(''):'<p class="text-sm text-slate-500">No pending deliveries. Sab deliver ho gaya!</p>'}<h3 class="font-bold mt-4">Delivered Today (${done.length})</h3>${done.map(p=>`<div class="card p-3 text-sm flex justify-between"><span>${esc(p.gtId)} - Flat ${esc(p.flatNo)}</span><span class="text-emerald-600 font-semibold">✓ Delivered</span></div>`).join('')}</div></div>`;
+/* ---------- ADMIN ---------- */
+function adminV() {
+  const P = D.parcels || [], s = D.stats || {};
+  const k = [
+    ['Total parcels', s.total ?? s.totalParcels ?? P.length, 'bg-forest text-cream'],
+    ['At gate', s.atGate ?? s.at_gate ?? P.filter(p => /GATE|RECEIVED/.test(st(p))).length, 'bg-white/80'],
+    ['Scheduled today', s.scheduledToday ?? s.scheduled ?? P.filter(p => p.slot && !done(p)).length, 'bg-white/80'],
+    ['SLA alerts', s.slaAlerts ?? s.sla ?? 0, 'bg-gold/30'],
+    ['Revenue', '₹' + Number(s.revenue ?? 0).toLocaleString('en-IN'), 'bg-mint']];
+  const rows = P.slice().sort((a, b) => tw(a).localeCompare(tw(b))).map(p => `<tr class="border-t border-forest/10"><td class="py-3 pr-3 font-display font-bold">${esc(gid(p))}</td><td class="pr-3">${esc(p.courier)}</td><td class="pr-3">${esc(tw(p))}-${esc(p.flatNo)}</td><td class="pr-3">${esc(p.category)}</td><td class="pr-3">${esc(p.rack)}</td><td class="pr-3">${badge(p)}</td><td class="font-semibold tracking-widest">${esc(p.otp || '-')}</td></tr>`).join('');
+  const soc = U.role === 'SUPER_ADMIN' ? `<h2 class="font-display font-extrabold text-2xl text-forest">All societies</h2><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${(D.soc || []).map(x => `<div class="card !p-4"><b class="font-display text-lg">${esc(x.name)}</b><p class="text-xs text-ink/60 mt-1">${esc(x.city || x.address || x.plan || x._id || x.id || '')}</p></div>`).join('') || empty('🏢', 'No societies yet', 'Societies you add will be listed here.')}</div>` : '';
+  return `<h1 class="font-display font-black text-3xl text-forest">${U.role === 'SUPER_ADMIN' ? 'Platform overview' : 'Society overview'}</h1>
+  <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${k.map((x, i) => `<div class="rounded-2xl p-4 border border-forest/10 ${x[2]} ${i === 0 ? 'col-span-2 lg:col-span-1' : ''}"><p class="text-xs opacity-70">${x[0]}</p><p class="font-display font-black text-4xl mt-1">${x[1]}</p></div>`).join('')}</div>
+  <h2 class="font-display font-extrabold text-2xl text-forest">Inventory by tower</h2>
+  <div class="card overflow-x-auto">${rows ? `<table class="w-full text-sm text-left min-w-[640px]"><thead class="text-xs text-ink/55"><tr><th class="pb-2">GT ID</th><th>Courier</th><th>Flat</th><th>Category</th><th>Rack</th><th>Status</th><th>OTP</th></tr></thead><tbody>${rows}</tbody></table>` : empty('📭', 'No parcels logged', 'Parcels from the gate desk appear here, grouped by tower.')}</div>${soc}`;
 }
 
-function adminPage(){
-  const isSuper = USER.role==='SUPER_ADMIN';
-  return topBar()+`<div class="max-w-6xl mx-auto px-4 py-6"><h1 class="text-2xl font-bold">${isSuper?'Super Admin - All Societies':'RWA Admin - Sunrise Residency'}</h1><p class="text-sm text-slate-500">${isSuper?'Saari societies ka revenue + parcels yaha dikhega.':'Teri society ka live dashboard.'}</p><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5"><div class="card p-4"><p class="text-xs text-slate-500">Total Parcels</p><p class="text-3xl font-extrabold">${STATS?.total||0}</p></div><div class="card p-4"><p class="text-xs text-slate-500">At Gate</p><p class="text-3xl font-extrabold text-amber-600">${STATS?.atGate||0}</p></div><div class="card p-4"><p class="text-xs text-slate-500">Scheduled Today</p><p class="text-3xl font-extrabold text-blue-600">${STATS?.scheduled||0}</p></div><div class="card p-4"><p class="text-xs text-slate-500">SLA Alerts (48h+)</p><p class="text-3xl font-extrabold text-red-600">${STATS?.sla||0}</p></div></div><div class="grid md:grid-cols-3 gap-4 mt-4"><div class="card p-4"><p class="text-xs text-slate-500">Monthly Revenue (Est.)</p><p class="text-2xl font-extrabold">₹${((STATS?.revenue||0)+5999).toLocaleString('en-IN')}</p><p class="text-xs text-slate-500">SaaS ₹5,999 + Pay-per-slot</p></div><div class="card p-4"><p class="text-xs text-slate-500">Delivered</p><p class="text-2xl font-extrabold text-emerald-600">${STATS?.delivered||0}</p></div><div class="card p-4"><p class="text-xs text-slate-500">GharTak Pass Members</p><p class="text-2xl font-extrabold">42</p><p class="text-xs text-slate-500">₹149 x 42 = ₹6,258/mo</p></div></div><div class="card p-5 mt-6"><h3 class="font-bold">Tower-wise Inventory</h3><div class="overflow-x-auto mt-3"><table class="w-full text-sm"><tr class="text-left text-slate-500"><th class="py-2">GT ID</th><th>Courier</th><th>Flat</th><th>Category</th><th>Rack</th><th>Status</th><th>OTP</th></tr>${PARCELS.map(p=>`<tr class="border-t"><td class="py-2 font-semibold">${esc(p.gtId)}</td><td>${esc(p.courier)}</td><td>${esc(p.flatNo)}</td><td>${esc(p.category)}</td><td>${esc(p.rack)}</td><td><span class="text-xs bg-slate-100 px-2 py-0.5 rounded-full">${esc(p.status)}</span></td><td class="font-mono">${esc(p.otp)}</td></tr>`).join('')}</table></div></div>${isSuper?`<div class="card p-5 mt-4"><h3 class="font-bold">All Societies</h3><div class="grid gap-2 mt-3">${SOCIETIES.map(s=>`<div class="border rounded-xl p-3 flex justify-between text-sm"><span><b>${esc(s.name)}</b> - ${esc(s.city)}</span><span>${esc(s.flats)} Flats - ${esc(s.plan)}</span></div>`).join('')}</div></div>`:''}</div>`;
-}
-
-function render(){
-  let h='';
-  if(!USER) h=landing();
-  else if(USER.role==='GATE') h=gatePage();
-  else if(USER.role==='RESIDENT') h=residentPage();
-  else if(USER.role==='RUNNER') h=runnerPage();
-  else h=adminPage();
-  document.getElementById('app').innerHTML=h;
-  const gc=$('g_cat'); if(gc) gc.onchange=()=>{ $('g_codBox').hidden = gc.value!=='COD'; };
-}
-function showLogin(){ USER=null; document.getElementById('app').innerHTML=loginPage(); }
-async function quickLogin(role,phone,pass){ await doLogin(role,phone,pass); }
-async function doLogin(role,phone,pass){
-  role = role || $('lg_role').value; phone = phone || $('lg_phone').value.trim(); pass = pass || $('lg_pass').value.trim();
-  if(!phone||!pass){ toast('Phone + Password dalo'); return; }
-  try{
-    let r=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass,role})});
-    let d=await r.json();
-    if(!d.ok){ if($('lg_err')) $('lg_err').textContent=d.error||'Login failed'; toast('Wrong Phone / Password / Role'); return; }
-    USER=d.user; localStorage.setItem('gh_user',JSON.stringify(USER));
-    await loadParcels(); await loadStats(); await loadSocieties(); render(); toast('Welcome '+USER.name);
-  }catch(e){ toast('Server se connect nahi ho raha. 1 min wait karo.'); }
-}
-function logout(){ USER=null; localStorage.removeItem('gh_user'); render(); }
-async function doIntake(){
-  let body={ courier:$('g_courier').value, flatNo:$('g_flat').value.trim(), tower:$('g_tower').value, residentName:$('g_name').value.trim(), residentPhone:$('g_phone').value.trim(), category:$('g_cat').value, codAmount: Number($('g_cod')?.value||0), rack:$('g_rack').value, societyId:USER.societyId };
-  if(!body.flatNo){ toast('Flat No dalo'); return; }
-  try{ let r=await fetch(API+'/api/parcels/intake',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); let p=await r.json(); await loadParcels(); render(); toast('Parcel Saved! GT ID: '+p.gtId+' OTP: '+p.otp); }catch(e){ toast('Save nahi hua, try again'); }
-}
-async function bookSlot(id,slot){ try{ await fetch(API+'/api/parcels/'+id+'/book-slot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot})}); await loadParcels(); render(); toast('Slot Booked: '+slot); }catch(e){ toast('Slot book nahi hua'); } }
-async function verifyOTP(id){ let otp=$('otp_'+id).value.trim(); if(otp.length!==6){ toast('6-digit OTP dalo'); return; } try{ let r=await fetch(API+'/api/parcels/'+id+'/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({otp})}); let d=await r.json(); if(d.ok){ await loadParcels(); render(); toast('Delivered! OTP Verified ✓'); } else toast('Wrong OTP'); }catch(e){ toast('Error'); } }
-async function markHold(id,hold){ try{ await fetch(API+'/api/parcels/'+id+'/hold',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hold})}); await loadParcels(); render(); toast('Parcel On Hold'); }catch(e){} }
-function toggleHold(v){ toast(v?'Vacation Hold ON - Parcels vault me rahenge':'Vacation Hold OFF'); }
-(async()=>{
-  try{ USER=JSON.parse(localStorage.getItem('gh_user')||'null'); }catch(e){ USER=null; }
-  if(USER){ await loadParcels(); await loadStats(); await loadSocieties(); }
-  render();
-})();
-</script></body></html>
+go();
+</script>
+</body>
+</html>
