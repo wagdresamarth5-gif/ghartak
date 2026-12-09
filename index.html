@@ -29,7 +29,6 @@ body{font-family:Inter,sans-serif;color:#111;background:#FFF8EC}
 .rise{animation:rise .6s both}
 @keyframes sh{0%{background-position:-200px 0}100%{background-position:200px 0}}
 .sk{background:linear-gradient(90deg,#0B3D2E10,#0B3D2E22,#0B3D2E10);background-size:400px;animation:sh 1.2s infinite;border-radius:1rem;height:110px}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
@@ -49,7 +48,6 @@ const SLOTS = ['6-7 PM','7-8 PM','8-9 PM'];
 let U = null; try { U = JSON.parse(localStorage.getItem('gh_user')); } catch (e) {}
 if (U && !ROLES.some(x => x.r === U.role)) U = null;
 let view = U ? 'dash' : 'landing', selRole = 'RESIDENT', D = {};
-
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api = async (p, m = 'GET', b) => {
   const r = await fetch(API + p, {method: m, headers: {'Content-Type': 'application/json'}, body: b ? JSON.stringify(b) : undefined});
@@ -76,12 +74,10 @@ const paintQR = () => { if (!window.QRCode) return; document.querySelectorAll('c
 const logo = (c = 'text-forest') => `<span class="font-display font-black text-2xl ${c}">Ghar<span class="text-gold">Tak</span></span>`;
 const empty = (i, t, s) => `<div class="card text-center py-10"><div class="text-4xl mb-2">${i}</div><p class="font-display font-bold text-lg">${t}</p><p class="text-sm text-ink/60 mt-1">${s}</p></div>`;
 const badge = p => { const d = done(p); return `<span class="pill ${d ? 'bg-mint text-forest' : 'bg-gold/20 text-[#7a5f00]'}">${tstr(st(p))}</span>`; };
-
-function go() { window.scrollTo(0, 0); view === 'landing' ? landing() : view === 'login' ? loginV() : view === 'register' ? regV() : dash(); }
+function go() { window.scrollTo(0, 0); view === 'landing' ? landing() : view === 'login' ? loginV() : view === 'register' ? regV() : view === 'society-request' ? societyReqV() : dash(); }
 function nav(v) { view = v; go(); }
-
 async function login(phone, password, role, btn) {
-  busy(btn, 1, 'Signing in. First load can take 30 seconds.');
+  busy(btn, 1, 'Signing in...');
   try {
     const j = await api('/api/login', 'POST', {phone, password, role});
     U = j.user || j.data || j; if (!U.role) U.role = role;
@@ -100,12 +96,13 @@ function landing() {
   const plan = (n, p, u, f, hi) => `<div class="rounded-3xl p-6 ${hi ? 'bg-forest text-cream shadow-2xl md:-translate-y-3' : 'bg-white/80 border border-forest/10'}"><h3 class="font-display font-extrabold text-xl">${n}</h3><p class="font-display font-black text-5xl mt-3">₹${p}<span class="text-sm font-sans font-medium opacity-60">${u}</span></p><ul class="mt-5 space-y-2 text-sm">${f.map(x => `<li>✓ ${x}</li>`).join('')}</ul><button class="btn ${hi ? 'b2' : 'b1'} w-full mt-6" onclick="nav('login')">Get started</button></div>`;
   A.innerHTML = `
   <header class="max-w-6xl mx-auto px-5 py-5 flex items-center justify-between">${logo()}
-    <div class="flex gap-2"><a href="#pricing" class="btn b3 hidden sm:inline-flex">Pricing</a><button class="btn b2 !px-4" onclick="nav('register')">Create Account</button><button class="btn b1 !px-4" onclick="nav('login')">Log in</button></div></header>
+    <div class="flex gap-2"><a href="#pricing" class="btn b3 hidden sm:inline-flex">Pricing</a><button class="btn b2 !px-4" onclick="nav('society-request')">Register Your Society 🏢</button><button class="btn b1 !px-4" onclick="nav('login')">Log in</button></div></header>
   <section class="max-w-6xl mx-auto px-5 pt-6 pb-16 grid md:grid-cols-2 gap-10 items-center">
     <div class="rise">
       <h1 class="font-display font-black text-5xl sm:text-6xl leading-[1.02] text-forest">Your Parcel.<br>Your Time.<br>Your Doorstep.</h1>
       <p class="mt-5 text-lg text-ink/70 max-w-md">Every parcel is logged at the gate, you pick the hour, and it reaches your door only when you share the OTP.</p>
-      <div class="mt-7 flex flex-wrap gap-3"><button class="btn b1 !px-7 !py-4" onclick="nav('login')">Log in to GharTak</button><button class="btn b2 !px-7 !py-4" onclick="nav('register')">Create Account</button></div>
+      <div class="mt-7 flex flex-wrap gap-3"><button class="btn b1 !px-7 !py-4" onclick="nav('login')">Log in to GharTak</button><button class="btn b2 !px-7 !py-4" onclick="nav('society-request')">Register Your Society →</button></div>
+      <p class="text-sm text-ink/60 mt-3">Society Admin / RWA ho? Apni society register karo, 24 hrs me approval milega.</p>
     </div>
     <div class="relative flex justify-center rise" style="animation-delay:.15s">
       <div class="absolute inset-6 rounded-[3rem] bg-gold/25 rotate-3"></div>
@@ -152,9 +149,37 @@ function loginV() {
       <div><label class="lbl">Password</label><input class="inp" name="w" type="password" required value="${s.w}"></div>
       <button name="b" class="btn b1 w-full !py-4">Log in as ${s.n}</button>
     </form>
-    <div class="mt-4 rounded-2xl bg-mint p-4 text-sm text-forest"><b>Demo credentials</b><br>${s.n}: ${s.p} / ${s.w}</div><p class="text-center text-sm mt-6">New here? <button class="font-semibold text-forest underline" onclick="nav('register')">Create Account →</button></p></div>`;
+    <div class="card mt-4 !bg-mint text-center"><p class="font-bold text-forest">Society Admin / RWA ho?</p><p class="text-sm text-ink/65 mt-1">Apni society abhi tak GharTak pe nahi hai? Request bhejo.</p><button class="btn b2 w-full mt-3" onclick="nav('society-request')">🏢 Register Your Society →</button></div>
+    <p class="text-center text-sm mt-4">New here? <button class="font-semibold text-forest underline" onclick="nav('register')">Create Account →</button></p></div>`;
 }
 function pick(r) { selRole = r; loginV(); }
+
+/* ---------- SOCIETY REQUEST - NEW ---------- */
+function societyReqV(){
+  A.innerHTML = `<div class="max-w-2xl mx-auto px-5 py-8 rise">
+    <button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back</button>
+    <div class="mt-4">${logo()}<h1 class="font-display font-black text-4xl text-forest mt-3">Register Your Society</h1><p class="text-sm text-ink/60 mt-1">RWA / Secretary / Builder - Poori details bharo. Super Admin approve karega, tab tumhara Society Admin account auto ban jayega.</p></div>
+    <form class="card mt-6 space-y-5" onsubmit="event.preventDefault();submitSocietyReq(this)">
+      <h3 class="font-display font-extrabold text-xl text-forest">🏢 Society Details</h3>
+      <div><label class="lbl">Society / Apartment Name *</label><input class="inp" name="societyName" required placeholder="Ex: Sunrise Residency"></div>
+      <div class="grid grid-cols-2 gap-3"><div><label class="lbl">City *</label><input class="inp" name="city" required placeholder="Pune"></div><div><label class="lbl">Total Flats *</label><input class="inp" name="totalFlats" type="number" required placeholder="240"></div></div>
+      <div><label class="lbl">Full Address *</label><input class="inp" name="address" required placeholder="Wakad Road, Pune"></div>
+      <div class="grid grid-cols-3 gap-3"><div><label class="lbl">Towers (comma se)</label><input class="inp" name="towers" placeholder="A,B,C" value="A,B,C"></div><div><label class="lbl">Total Watchmen *</label><input class="inp" name="watchmen" type="number" required placeholder="4"></div><div><label class="lbl">Runners Needed</label><input class="inp" name="runners" type="number" placeholder="2" value="1"></div></div>
+      <h3 class="font-display font-extrabold text-xl text-forest pt-2">👤 Society Admin (Tumhara Login)</h3>
+      <div><label class="lbl">Your Full Name *</label><input class="inp" name="adminName" required placeholder="Ex: Ramesh Patil - Secretary"></div>
+      <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Your Phone * (Isi se login hoga)</label><input class="inp" name="adminPhone" pattern="[0-9]{10}" maxlength="10" required placeholder="10-digit"></div><div><label class="lbl">Set Password *</label><input class="inp" name="adminPassword" type="password" minlength="6" required placeholder="Min 6 chars"></div></div>
+      <p id="sr_err" class="text-sm font-semibold text-red-700"></p>
+      <button name="b" class="btn b1 w-full !py-4">Submit Society Request →</button>
+      <p class="text-xs text-ink/60 text-center">Approve hone ke baad tum isi Phone + Password se Society Admin me login kar paoge.</p>
+    </form></div>`;
+}
+async function submitSocietyReq(f){
+  const d = Object.fromEntries(new FormData(f));
+  const body = { societyName:d.societyName.trim(), city:d.city.trim(), address:d.address.trim(), totalFlats:Number(d.totalFlats), towers:d.towers, watchmen:Number(d.watchmen), runners:Number(d.runners||1), adminName:d.adminName.trim(), adminPhone:d.adminPhone.trim(), adminPassword:d.adminPassword };
+  busy(f.b,1,'Sending Request...');
+  try{ await api('/api/society-requests','POST',body); toast('Request Sent! Super Admin approve karega.'); nav('landing'); }
+  catch(e){ document.getElementById('sr_err').textContent=e.message; toast(e.message,1); busy(f.b,0); }
+}
 
 /* ---------- REGISTER ---------- */
 let rrole = 'RESIDENT', RF = {};
@@ -169,7 +194,7 @@ function regV() {
     <div class="grid grid-cols-2 gap-3 mt-6">${cards}</div>
     <form id="rf" class="card mt-5 space-y-4" onsubmit="event.preventDefault();register(this)">
       <div><label class="lbl">Full name</label><input class="inp" name="name" required placeholder="Aarav Mehta" value="${v('name')}"></div>
-      <div><label class="lbl">Phone</label><input class="inp" name="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required title="Enter a 10-digit phone number" placeholder="10-digit number" value="${v('phone')}"></div>
+      <div><label class="lbl">Phone</label><input class="inp" name="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required placeholder="10-digit number" value="${v('phone')}"></div>
       <div><label class="lbl">Password</label><input class="inp" name="password" type="password" minlength="6" required placeholder="At least 6 characters" value="${v('password')}"></div>
       ${res}
       <p id="rerr" class="text-sm font-semibold text-red-700"></p>
@@ -189,13 +214,13 @@ async function register(f) {
   } catch (x) { e.textContent = x.message; toast(x.message, 1); busy(f.b, 0); }
 }
 
-/* ---------- DASHBOARD SHELL ---------- */
+/* ---------- DASHBOARD ---------- */
 function dash() {
   const r = U.role, m = r === 'RESIDENT' || r === 'RUNNER';
   const items = r === 'RESIDENT' ? [['📦', 'Parcels', 'top'], ['🌴', 'Hold & return', 'sec2']] : [['🏃', 'Batch', 'top'], ['✅', 'Delivered', 'sec2']];
-  const bar = m ? `<nav class="fixed bottom-0 inset-x-0 z-30 bg-forest text-cream" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-md mx-auto grid grid-cols-3">${items.map(x => `<button class="py-3 text-xs font-semibold" onclick="jump('${x[2]}')"><div class="text-xl">${x[0]}</div>${x[1]}</button>`).join('')}<button class="py-3 text-xs font-semibold" onclick="logout()"><div class="text-xl">🚪</div>Log out</button></div></nav>`.replace('grid-cols-3', 'grid-cols-3') : '';
+  const bar = m ? `<nav class="fixed bottom-0 inset-x-0 z-30 bg-forest text-cream" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-md mx-auto grid grid-cols-3">${items.map(x => `<button class="py-3 text-xs font-semibold" onclick="jump('${x[2]}')"><div class="text-xl">${x[0]}</div>${x[1]}</button>`).join('')}<button class="py-3 text-xs font-semibold" onclick="logout()"><div class="text-xl">🚪</div>Log out</button></div></nav>` : '';
   A.innerHTML = `<header class="bg-forest text-cream sticky top-0 z-20"><div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">${logo('text-cream')}<div class="flex items-center gap-3"><span class="pill bg-gold text-ink">${tstr(r)}</span>${m ? '' : '<button class="btn b2 !py-2" onclick="logout()">Log out</button>'}</div></div></header>
-  <main id="main" class="max-w-5xl mx-auto px-4 py-5 space-y-5 ${m ? 'pb-28 max-w-md' : 'pb-10'}"><div class="sk"></div><div class="sk"></div><p class="text-center text-xs text-ink/50">Waking up the server. This can take up to 30 seconds.</p></main>${bar}`;
+  <main id="main" class="max-w-5xl mx-auto px-4 py-5 space-y-5 ${m ? 'pb-28 max-w-md' : 'pb-10'}"><div class="sk"></div><div class="sk"></div><p class="text-center text-xs text-ink/50">Waking up the server...</p></main>${bar}`;
   load();
 }
 function jump(id) { id === 'top' ? window.scrollTo({top: 0, behavior: 'smooth'}) : document.getElementById(id)?.scrollIntoView({behavior: 'smooth'}); }
@@ -204,7 +229,7 @@ async function load() {
   try {
     D.parcels = list(await api('/api/parcels' + q));
     if (r === 'SOCIETY_ADMIN' || r === 'SUPER_ADMIN') D.stats = await api('/api/admin/stats' + q);
-    if (r === 'SUPER_ADMIN') D.soc = list(await api('/api/societies'));
+    if (r === 'SUPER_ADMIN') { D.soc = list(await api('/api/societies')); D.reqs = list(await api('/api/society-requests')); }
   } catch (e) { toast(e.message, 1); D.parcels = D.parcels || []; }
   draw();
 }
@@ -225,7 +250,7 @@ function gateV() {
   <form class="card grid sm:grid-cols-2 gap-4" onsubmit="event.preventDefault();intake(this)">
     ${sel('courier', 'Courier', ['Amazon', 'Flipkart', 'Delhivery', 'BlueDart', 'Myntra'])}${sel('category', 'Category', ['Standard', 'Fragile', 'COD', 'Perishable', 'Documents'])}
     ${inp('flatNo', 'Flat no', '402')}${sel('tower', 'Tower', ['A', 'B', 'C'])}
-    ${inp('residentName', 'Resident name', 'Aarav Mehta')}${inp('phone', 'Phone', '9876543210', 'tel')}
+    ${inp('residentName', 'Resident name', 'Aarav Mehta')}${inp('residentPhone', 'Phone', '9876543210', 'tel')}
     <div class="sm:col-span-2"><label class="lbl">Rack</label><input name="rack" required value="A-Shelf 1" class="inp"></div>
     <button name="b" class="btn b1 sm:col-span-2 !py-4 text-base">Log parcel</button></form>
   <h2 class="font-display font-extrabold text-2xl text-forest">Recent intakes</h2>
@@ -276,7 +301,7 @@ function runV() {
   const dn = all.filter(done);
   const card = p => `<div id="c${pid(p)}" class="card rise transition"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b><span class="pill bg-forest text-cream">Tower ${esc(tw(p))}</span></div>
     <p class="mt-2 font-semibold">Flat ${esc(p.flatNo)} · ${esc(p.residentName)}</p>
-    <p class="text-sm text-ink/65"><a class="underline" href="tel:${esc(p.phone)}">${esc(p.phone)}</a> · Slot ${esc(p.slot || 'not booked')} · Rack ${esc(p.rack || '-')}</p>
+    <p class="text-sm text-ink/65"><a class="underline" href="tel:${esc(p.residentPhone || p.phone)}">${esc(p.residentPhone || p.phone)}</a> · Slot ${esc(p.slot || 'not booked')} · Rack ${esc(p.rack || '-')}</p>
     <button class="btn b3 !py-2 mt-3 w-full" onclick="openScan()">📷 Scan QR</button><div class="flex gap-2 mt-3"><input id="o${pid(p)}" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" class="inp text-center font-display font-bold text-xl tracking-[.3em]"><button class="btn b1 shrink-0" onclick="verify('${pid(p)}',this)">Verify & Deliver</button></div></div>`;
   return `<div><p class="text-sm text-ink/60">${todo.length} to deliver</p><h1 class="font-display font-black text-4xl text-forest">Delivery batch</h1></div>
   ${todo.map(card).join('') || empty('🎉', 'Batch complete', 'No parcels left to deliver right now.')}
@@ -290,8 +315,7 @@ async function verify(id, b) {
   catch (e) { toast(e.message, 1); busy(b, 0); }
 }
 
-/* ---------- QR SCAN (runner) ---------- */
-const AUTOFILL_OTP = false; // true = fill OTP from parcel data after scan (skips asking the resident)
+/* ---------- QR SCAN ---------- */
 let stream = null;
 function sheet(h) { document.getElementById('sheet').innerHTML = h ? `<div class="fixed inset-0 z-40 bg-ink/50 flex items-end sm:items-center justify-center" onclick="if(event.target===this)closeScan()"><div class="rise w-full max-w-md bg-cream rounded-t-3xl sm:rounded-3xl p-5 max-h-[92vh] overflow-auto">${h}</div></div>` : ''; }
 function closeScan() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } sheet(''); }
@@ -316,7 +340,7 @@ async function openScan() {
       requestAnimationFrame(tick);
     };
     tick();
-  } catch (e) { m.textContent = 'Camera is blocked or unavailable. Allow camera access, or type the GT ID below.'; }
+  } catch (e) { m.textContent = 'Camera is blocked. Allow camera, or type GT ID below.'; }
 }
 function found(t) {
   const id = String(t || '').replace(/^GHARTAK:/i, '').trim().toUpperCase();
@@ -326,8 +350,8 @@ function found(t) {
   closeScan();
   const card = document.getElementById('c' + pid(p)), o = document.getElementById('o' + pid(p));
   if (card) { card.scrollIntoView({behavior: 'smooth', block: 'center'}); card.classList.add('ring-4', 'ring-gold'); }
-  if (o) { if (AUTOFILL_OTP && p.otp) o.value = p.otp; o.focus(); }
-  toast(gid(p) + ' found. Enter the OTP from the resident.');
+  if (o) o.focus();
+  toast(gid(p) + ' found. Enter OTP from resident.');
   return true;
 }
 
@@ -341,13 +365,31 @@ function adminV() {
     ['SLA alerts', s.slaAlerts ?? s.sla ?? 0, 'bg-gold/30'],
     ['Revenue', '₹' + Number(s.revenue ?? 0).toLocaleString('en-IN'), 'bg-mint']];
   const rows = P.slice().sort((a, b) => tw(a).localeCompare(tw(b))).map(p => `<tr class="border-t border-forest/10"><td class="py-3 pr-3 font-display font-bold">${esc(gid(p))}</td><td class="pr-3">${esc(p.courier)}</td><td class="pr-3">${esc(tw(p))}-${esc(p.flatNo)}</td><td class="pr-3">${esc(p.category)}</td><td class="pr-3">${esc(p.rack)}</td><td class="pr-3">${badge(p)}</td><td class="font-semibold tracking-widest">${esc(p.otp || '-')}</td></tr>`).join('');
-  const soc = U.role === 'SUPER_ADMIN' ? `<h2 class="font-display font-extrabold text-2xl text-forest">All societies</h2><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${(D.soc || []).map(x => `<div class="card !p-4"><b class="font-display text-lg">${esc(x.name)}</b><p class="text-xs text-ink/60 mt-1">${esc(x.city || x.address || x.plan || x._id || x.id || '')}</p></div>`).join('') || empty('🏢', 'No societies yet', 'Societies you add will be listed here.')}</div>` : '';
+  // SUPER ADMIN ONLY - Society Requests
+  let reqSec = '';
+  if(U.role === 'SUPER_ADMIN'){
+    const reqs = D.reqs || [];
+    const pending = reqs.filter(r=>r.status==='PENDING');
+    reqSec = `<h2 class="font-display font-extrabold text-2xl text-forest">🏢 Society Requests (${pending.length} Pending)</h2>
+    <div class="grid gap-3">${reqs.length ? reqs.map(r=>`<div class="card !p-4"><div class="flex justify-between gap-3 flex-wrap"><div><b class="font-display text-lg">${esc(r.societyName)}</b> <span class="pill ${r.status==='PENDING'?'bg-gold/30':r.status==='APPROVED'?'bg-mint text-forest':'bg-red-100'}">${esc(r.status)}</span><p class="text-sm text-ink/65 mt-1">${esc(r.city)} - ${esc(r.address)}</p><p class="text-sm">Flats: <b>${esc(r.totalFlats)}</b> | Towers: ${esc(r.towers)} | Watchmen: ${esc(r.watchmen)} | Runners: ${esc(r.runners)}</p><p class="text-sm">Admin: <b>${esc(r.adminName)}</b> - ${esc(r.adminPhone)}</p></div>${r.status==='PENDING'?`<div class="flex gap-2"><button class="btn b1 !py-2" onclick="approveReq('${r._id}',this)">Approve ✓</button><button class="btn b3 !py-2" onclick="rejectReq('${r._id}',this)">Reject</button></div>`:''}</div></div>`).join('') : empty('🏢','No society requests yet','Jab koi RWA Register Your Society karega, yaha dikhega.')}</div>`;
+  }
+  const soc = U.role === 'SUPER_ADMIN' ? `<h2 class="font-display font-extrabold text-2xl text-forest">All societies</h2><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${(D.soc || []).map(x => `<div class="card !p-4"><b class="font-display text-lg">${esc(x.name)}</b><p class="text-xs text-ink/60 mt-1">${esc(x.city || x.address || x.plan || x._id || x.id || '')} - ${esc(x.flats||'')} Flats</p></div>`).join('') || empty('🏢', 'No societies yet', 'Approved societies will show here.')}</div>` : '';
   return `<h1 class="font-display font-black text-3xl text-forest">${U.role === 'SUPER_ADMIN' ? 'Platform overview' : 'Society overview'}</h1>
   <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${k.map((x, i) => `<div class="rounded-2xl p-4 border border-forest/10 ${x[2]} ${i === 0 ? 'col-span-2 lg:col-span-1' : ''}"><p class="text-xs opacity-70">${x[0]}</p><p class="font-display font-black text-4xl mt-1">${x[1]}</p></div>`).join('')}</div>
+  ${reqSec}
   <h2 class="font-display font-extrabold text-2xl text-forest">Inventory by tower</h2>
   <div class="card overflow-x-auto">${rows ? `<table class="w-full text-sm text-left min-w-[640px]"><thead class="text-xs text-ink/55"><tr><th class="pb-2">GT ID</th><th>Courier</th><th>Flat</th><th>Category</th><th>Rack</th><th>Status</th><th>OTP</th></tr></thead><tbody>${rows}</tbody></table>` : empty('📭', 'No parcels logged', 'Parcels from the gate desk appear here, grouped by tower.')}</div>${soc}`;
 }
-
+async function approveReq(id, b){
+  busy(b,1,'Approving...');
+  try{ const r = await api('/api/society-requests/'+id+'/approve','POST',{}); toast('Approved! Society + Admin ban gaya. Admin login: '+r.msg); await load(); }
+  catch(e){ toast(e.message,1); busy(b,0); }
+}
+async function rejectReq(id, b){
+  busy(b,1,'Rejecting...');
+  try{ await api('/api/society-requests/'+id+'/reject','POST',{}); toast('Request Rejected'); await load(); }
+  catch(e){ toast(e.message,1); busy(b,0); }
+}
 go();
 </script>
 </body>
