@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>tailwind.config={theme:{extend:{colors:{forest:'#0B3D2E',cream:'#FFF8EC',gold:'#C9A227',ink:'#111111',mint:'#E6F4EA'},fontFamily:{display:['Fraunces','serif'],sans:['Inter','sans-serif']}}}}</script>
 <style type="text/tailwindcss">
 @layer components{
@@ -69,16 +71,13 @@ const toast = (m, bad) => {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.innerHTML = '', 3200);
 };
 const busy = (b, on, t) => { if (!b) return; if (on) { b.dataset.t = b.innerHTML; b.disabled = true; b.innerHTML = t || 'Please wait'; } else { b.disabled = false; b.innerHTML = b.dataset.t; } };
-const qr = s => {
-  let h = [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), g = '';
-  for (let i = 0; i < 81; i++) { h = (h * 1664525 + 1013904223) >>> 0; const x = i % 9, y = (i / 9) | 0, f = (x < 3 && y < 3) || (x > 5 && y < 3) || (x < 3 && y > 5); g += `<i class="${f || ((h >>> 29) & 1) ? 'bg-forest' : ''}"></i>`; }
-  return `<div class="grid grid-cols-9 w-28 h-28 p-2 bg-white rounded-xl gap-px shrink-0">${g}</div>`;
-};
+const qr = (id, w = 112) => `<canvas data-q="GHARTAK:${esc(id)}" data-w="${w}" class="rounded-xl bg-white shrink-0" style="width:${w}px;height:${w}px"></canvas>`;
+const paintQR = () => { if (!window.QRCode) return; document.querySelectorAll('canvas[data-q]').forEach(c => QRCode.toCanvas(c, c.dataset.q, {width: +c.dataset.w, margin: 1, color: {dark: '#0B3D2E', light: '#FFFFFF'}}, () => {})); };
 const logo = (c = 'text-forest') => `<span class="font-display font-black text-2xl ${c}">Ghar<span class="text-gold">Tak</span></span>`;
 const empty = (i, t, s) => `<div class="card text-center py-10"><div class="text-4xl mb-2">${i}</div><p class="font-display font-bold text-lg">${t}</p><p class="text-sm text-ink/60 mt-1">${s}</p></div>`;
 const badge = p => { const d = done(p); return `<span class="pill ${d ? 'bg-mint text-forest' : 'bg-gold/20 text-[#7a5f00]'}">${tstr(st(p))}</span>`; };
 
-function go() { window.scrollTo(0, 0); view === 'landing' ? landing() : view === 'login' ? loginV() : dash(); }
+function go() { window.scrollTo(0, 0); view === 'landing' ? landing() : view === 'login' ? loginV() : view === 'register' ? regV() : dash(); }
 function nav(v) { view = v; go(); }
 
 async function login(phone, password, role, btn) {
@@ -88,11 +87,11 @@ async function login(phone, password, role, btn) {
     U = j.user || j.data || j; if (!U.role) U.role = role;
     if (!U.phone) U.phone = phone;
     localStorage.setItem('gh_user', JSON.stringify(U));
-    D = {}; view = 'dash'; go();
-  } catch (e) { toast(e.message, 1); busy(btn, 0); }
+    D = {}; view = 'dash'; go(); return true;
+  } catch (e) { toast(e.message, 1); busy(btn, 0); return false; }
 }
 function quick(i, b) { const x = ROLES[i]; login(x.p, x.w, x.r, b); }
-function logout() { localStorage.removeItem('gh_user'); U = null; D = {}; view = 'landing'; go(); }
+function logout() { closeScan(); localStorage.removeItem('gh_user'); U = null; D = {}; view = 'landing'; go(); }
 
 /* ---------- LANDING ---------- */
 function landing() {
@@ -101,12 +100,12 @@ function landing() {
   const plan = (n, p, u, f, hi) => `<div class="rounded-3xl p-6 ${hi ? 'bg-forest text-cream shadow-2xl md:-translate-y-3' : 'bg-white/80 border border-forest/10'}"><h3 class="font-display font-extrabold text-xl">${n}</h3><p class="font-display font-black text-5xl mt-3">₹${p}<span class="text-sm font-sans font-medium opacity-60">${u}</span></p><ul class="mt-5 space-y-2 text-sm">${f.map(x => `<li>✓ ${x}</li>`).join('')}</ul><button class="btn ${hi ? 'b2' : 'b1'} w-full mt-6" onclick="nav('login')">Get started</button></div>`;
   A.innerHTML = `
   <header class="max-w-6xl mx-auto px-5 py-5 flex items-center justify-between">${logo()}
-    <div class="flex gap-2"><a href="#pricing" class="btn b3 hidden sm:inline-flex">Pricing</a><button class="btn b1" onclick="nav('login')">Log in</button></div></header>
+    <div class="flex gap-2"><a href="#pricing" class="btn b3 hidden sm:inline-flex">Pricing</a><button class="btn b2 !px-4" onclick="nav('register')">Create Account</button><button class="btn b1 !px-4" onclick="nav('login')">Log in</button></div></header>
   <section class="max-w-6xl mx-auto px-5 pt-6 pb-16 grid md:grid-cols-2 gap-10 items-center">
     <div class="rise">
       <h1 class="font-display font-black text-5xl sm:text-6xl leading-[1.02] text-forest">Your Parcel.<br>Your Time.<br>Your Doorstep.</h1>
       <p class="mt-5 text-lg text-ink/70 max-w-md">Every parcel is logged at the gate, you pick the hour, and it reaches your door only when you share the OTP.</p>
-      <div class="mt-7 flex flex-wrap gap-3"><button class="btn b1 !px-7 !py-4" onclick="nav('login')">Log in to GharTak</button><a href="#demo" class="btn b3 !px-7 !py-4">Try a demo role</a></div>
+      <div class="mt-7 flex flex-wrap gap-3"><button class="btn b1 !px-7 !py-4" onclick="nav('login')">Log in to GharTak</button><button class="btn b2 !px-7 !py-4" onclick="nav('register')">Create Account</button></div>
     </div>
     <div class="relative flex justify-center rise" style="animation-delay:.15s">
       <div class="absolute inset-6 rounded-[3rem] bg-gold/25 rotate-3"></div>
@@ -136,10 +135,7 @@ function landing() {
       ${plan('GharTak Pass', '149', '/month', ['For residents', 'Priority evening slots', 'Return pickup scheduling'])}
     </div>
   </section>
-  <section id="demo" class="bg-forest"><div class="max-w-6xl mx-auto px-5 py-14">
-    <h2 class="font-display font-black text-4xl text-cream">See it as each role</h2>
-    <p class="text-cream/70 mt-2 text-sm">One tap logs you in with demo credentials.</p>
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-6">${demo}</div></div></section>
+  <section id="demo" class="bg-forest"><div class="max-w-6xl mx-auto px-5 py-6"><details><summary class="cursor-pointer list-none flex justify-between items-center font-semibold text-cream text-sm">Demo Logins (Testing)<span class="text-gold">▾</span></summary><p class="text-cream/70 mt-3 text-xs">One tap logs you in with demo credentials.</p><div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">${demo}</div></details></div></section>
   <footer class="text-center text-xs text-ink/50 py-8">${logo()}<p class="mt-1">Your Parcel. Your Time. Your Doorstep.</p></footer>`;
 }
 
@@ -156,9 +152,42 @@ function loginV() {
       <div><label class="lbl">Password</label><input class="inp" name="w" type="password" required value="${s.w}"></div>
       <button name="b" class="btn b1 w-full !py-4">Log in as ${s.n}</button>
     </form>
-    <div class="mt-4 rounded-2xl bg-mint p-4 text-sm text-forest"><b>Demo credentials</b><br>${s.n}: ${s.p} / ${s.w}</div></div>`;
+    <div class="mt-4 rounded-2xl bg-mint p-4 text-sm text-forest"><b>Demo credentials</b><br>${s.n}: ${s.p} / ${s.w}</div><p class="text-center text-sm mt-6">New here? <button class="font-semibold text-forest underline" onclick="nav('register')">Create Account →</button></p></div>`;
 }
 function pick(r) { selRole = r; loginV(); }
+
+/* ---------- REGISTER ---------- */
+let rrole = 'RESIDENT', RF = {};
+const RR = [['RESIDENT', '🏠', 'Resident', 'Receive parcels'], ['GATE', '🛂', 'Gate', 'Log parcels'], ['RUNNER', '🏃', 'Runner', 'Deliver batch'], ['SOCIETY_ADMIN', '🏢', 'Society Admin', 'Manage society']];
+function regV() {
+  const v = k => esc(RF[k] || '');
+  const cards = RR.map(x => `<button type="button" onclick="pickReg('${x[0]}')" class="text-left rounded-2xl border-2 p-3 transition ${x[0] === rrole ? 'border-forest bg-forest text-cream' : 'border-forest/15 bg-white/70 hover:border-gold'}"><span class="text-2xl">${x[1]}</span><p class="font-semibold text-sm mt-1">${x[2]}</p><p class="text-[11px] opacity-65">${x[3]}</p></button>`).join('');
+  const res = rrole === 'RESIDENT' ? `<div class="grid grid-cols-2 gap-3"><div><label class="lbl">Flat no</label><input class="inp" name="flatNo" required placeholder="402" value="${v('flatNo')}"></div><div><label class="lbl">Tower</label><select class="inp" name="tower">${['A', 'B', 'C'].map(t => `<option ${RF.tower === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>` : '';
+  A.innerHTML = `<div class="max-w-md mx-auto px-5 py-8 rise">
+    <button class="text-sm font-semibold text-forest" onclick="nav('landing')">‹ Back</button>
+    <div class="mt-4">${logo()}<h1 class="font-display font-black text-4xl text-forest mt-3">Create your account</h1><p class="text-sm text-ink/60 mt-1">Pick your role in Sunrise Residency.</p></div>
+    <div class="grid grid-cols-2 gap-3 mt-6">${cards}</div>
+    <form id="rf" class="card mt-5 space-y-4" onsubmit="event.preventDefault();register(this)">
+      <div><label class="lbl">Full name</label><input class="inp" name="name" required placeholder="Aarav Mehta" value="${v('name')}"></div>
+      <div><label class="lbl">Phone</label><input class="inp" name="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required title="Enter a 10-digit phone number" placeholder="10-digit number" value="${v('phone')}"></div>
+      <div><label class="lbl">Password</label><input class="inp" name="password" type="password" minlength="6" required placeholder="At least 6 characters" value="${v('password')}"></div>
+      ${res}
+      <p id="rerr" class="text-sm font-semibold text-red-700"></p>
+      <button name="b" class="btn b1 w-full !py-4">Create Account</button>
+    </form>
+    <p class="text-center text-sm mt-6">Already have an account? <button class="font-semibold text-forest underline" onclick="nav('login')">Log in</button></p></div>`;
+}
+function pickReg(r) { const f = document.getElementById('rf'); if (f) RF = Object.fromEntries(new FormData(f)); rrole = r; regV(); }
+async function register(f) {
+  const d = Object.fromEntries(new FormData(f)), e = document.getElementById('rerr'); e.textContent = '';
+  const body = {name: d.name.trim(), phone: d.phone.trim(), password: d.password, role: rrole, societyId: 'sunrise-residency'};
+  if (rrole === 'RESIDENT') { body.flatNo = d.flatNo.trim(); body.tower = d.tower; }
+  busy(f.b, 1, 'Creating account');
+  try {
+    await api('/api/register', 'POST', body); busy(f.b, 0); RF = {}; toast('Account created'); selRole = body.role;
+    if (!(await login(body.phone, body.password, body.role, f.b))) { toast('Account created. Please log in.'); nav('login'); }
+  } catch (x) { e.textContent = x.message; toast(x.message, 1); busy(f.b, 0); }
+}
 
 /* ---------- DASHBOARD SHELL ---------- */
 function dash() {
@@ -182,6 +211,7 @@ async function load() {
 function draw() {
   const el = document.getElementById('main'); if (!el) return;
   el.innerHTML = {GATE: gateV, RESIDENT: resV, RUNNER: runV, SOCIETY_ADMIN: adminV, SUPER_ADMIN: adminV}[U.role]();
+  paintQR();
 }
 
 /* ---------- GATE ---------- */
@@ -189,7 +219,7 @@ function gateV() {
   const sel = (n, l, a) => `<div><label class="lbl">${l}</label><select name="${n}" class="inp">${a.map(x => `<option>${x}</option>`).join('')}</select></div>`;
   const inp = (n, l, ph, t = 'text') => `<div><label class="lbl">${l}</label><input name="${n}" type="${t}" required placeholder="${ph}" class="inp"></div>`;
   const L = D.last, lp = L && (L.parcel || L.data || L);
-  const ok = L ? `<div class="rounded-3xl bg-mint border border-forest/15 p-5 rise"><p class="font-semibold text-forest">Parcel logged. Share the OTP with the resident.</p><div class="flex items-center gap-4 mt-3">${qr(gid(lp))}<div><p class="font-display font-black text-5xl text-forest">${esc(gid(lp))}</p><p class="text-sm mt-2">OTP <b class="font-display text-3xl tracking-[.2em] bg-gold px-3 py-1 rounded-xl ml-1">${esc(lp.otp || L.otp || '------')}</b></p></div></div></div>` : '';
+  const ok = L ? `<div id="ok" class="rounded-3xl bg-mint border border-forest/15 p-5 rise text-center"><p class="font-semibold text-forest">Parcel logged. Show or print this QR for the rack.</p><div class="flex justify-center mt-3">${qr(gid(lp), 168)}</div><p class="font-display font-black text-5xl text-forest mt-3">${esc(gid(lp))}</p><p class="text-sm mt-2">OTP <b class="font-display text-3xl tracking-[.2em] bg-gold px-3 py-1 rounded-xl ml-1">${esc(lp.otp || L.otp || '------')}</b></p><button class="btn b1 mt-4" onclick="printQR()">Print QR</button></div>` : '';
   const rec = (D.parcels || []).slice().reverse().slice(0, 8).map(p => `<div class="card !p-4 flex justify-between items-center"><div><b class="font-display text-lg">${esc(gid(p))}</b><p class="text-xs text-ink/60">${esc(p.courier)} · ${esc(p.tower)}-${esc(p.flatNo)} · ${esc(p.residentName)}</p></div>${badge(p)}</div>`).join('');
   return `<h1 class="font-display font-black text-3xl text-forest">Gate desk</h1>${ok}
   <form class="card grid sm:grid-cols-2 gap-4" onsubmit="event.preventDefault();intake(this)">
@@ -200,6 +230,12 @@ function gateV() {
     <button name="b" class="btn b1 sm:col-span-2 !py-4 text-base">Log parcel</button></form>
   <h2 class="font-display font-extrabold text-2xl text-forest">Recent intakes</h2>
   <div class="grid sm:grid-cols-2 gap-3">${rec || empty('📭', 'No parcels yet', 'Log the first parcel above.')}</div>`;
+}
+function printQR() {
+  const c = document.querySelector('#ok canvas'), L = D.last, lp = L && (L.parcel || L.data || L); if (!c) return;
+  const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print', 1);
+  w.document.write(`<body style="font-family:sans-serif;text-align:center;padding:24px"><img src="${c.toDataURL()}" width="260"><h1>${esc(gid(lp))}</h1></body>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 async function intake(f) {
   const b = Object.fromEntries(new FormData(f)); b.societyId = sid(); delete b.b;
@@ -214,6 +250,7 @@ function resV() {
   const hold = localStorage.getItem('gh_hold') === '1', ret = localStorage.getItem('gh_return') || '';
   const cards = mine.map(p => `<div class="card rise"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b>${badge(p)}</div>
     <p class="text-sm text-ink/65 mt-1">${esc(p.courier)} · ${esc(p.category)} · Rack ${esc(p.rack || 'not set')}</p>
+    ${done(p) ? '' : `<div class="flex items-center gap-3 mt-3 rounded-2xl bg-cream p-3">${qr(gid(p), 96)}<p class="text-xs text-ink/65">Show this QR at the gate to collect your parcel.</p></div>`}
     ${done(p) ? '<p class="mt-3 text-sm font-semibold text-forest">Delivered. Enjoy!</p>' : `
     <div class="rounded-2xl bg-gold text-center py-5 mt-4"><p class="text-xs font-semibold">Delivery OTP. Share only at your door.</p><p class="font-display font-black text-5xl tracking-[.3em] pl-[.3em] mt-1">${esc(p.otp || '------')}</p></div>
     <p class="text-xs font-semibold mt-4 mb-2">${p.slot ? 'Slot booked: ' + esc(p.slot) : 'Pick your delivery slot'}</p>
@@ -237,10 +274,10 @@ function schedRet() { const v = document.getElementById('rd').value; if (!v) ret
 function runV() {
   const all = D.parcels || [], todo = all.filter(p => !done(p)).sort((a, b) => tw(a).localeCompare(tw(b)) || String(a.flatNo).localeCompare(String(b.flatNo), undefined, {numeric: true}));
   const dn = all.filter(done);
-  const card = p => `<div class="card rise"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b><span class="pill bg-forest text-cream">Tower ${esc(tw(p))}</span></div>
+  const card = p => `<div id="c${pid(p)}" class="card rise transition"><div class="flex justify-between items-center"><b class="font-display text-2xl">${esc(gid(p))}</b><span class="pill bg-forest text-cream">Tower ${esc(tw(p))}</span></div>
     <p class="mt-2 font-semibold">Flat ${esc(p.flatNo)} · ${esc(p.residentName)}</p>
     <p class="text-sm text-ink/65"><a class="underline" href="tel:${esc(p.phone)}">${esc(p.phone)}</a> · Slot ${esc(p.slot || 'not booked')} · Rack ${esc(p.rack || '-')}</p>
-    <div class="flex gap-2 mt-4"><input id="o${pid(p)}" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" class="inp text-center font-display font-bold text-xl tracking-[.3em]"><button class="btn b1 shrink-0" onclick="verify('${pid(p)}',this)">Verify & Deliver</button></div></div>`;
+    <button class="btn b3 !py-2 mt-3 w-full" onclick="openScan()">📷 Scan QR</button><div class="flex gap-2 mt-3"><input id="o${pid(p)}" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" class="inp text-center font-display font-bold text-xl tracking-[.3em]"><button class="btn b1 shrink-0" onclick="verify('${pid(p)}',this)">Verify & Deliver</button></div></div>`;
   return `<div><p class="text-sm text-ink/60">${todo.length} to deliver</p><h1 class="font-display font-black text-4xl text-forest">Delivery batch</h1></div>
   ${todo.map(card).join('') || empty('🎉', 'Batch complete', 'No parcels left to deliver right now.')}
   <section id="sec2"><h2 class="font-display font-extrabold text-2xl text-forest mb-3">Delivered (${dn.length})</h2><div class="space-y-3">${dn.map(p => `<div class="card !p-4 !bg-mint flex justify-between"><div><b>${esc(gid(p))}</b><p class="text-xs text-ink/60">${esc(tw(p))}-${esc(p.flatNo)} · ${esc(p.residentName)}</p></div><span class="text-forest font-semibold text-sm">✓ Done</span></div>`).join('') || empty('📭', 'Nothing delivered yet', 'Completed drops will show here.')}</div></section>`;
@@ -251,6 +288,47 @@ async function verify(id, b) {
   busy(b, 1, 'Checking');
   try { await api(`/api/parcels/${id}/verify-otp`, 'POST', {otp}); const p = D.parcels.find(x => pid(x) === id); if (p) p.status = 'DELIVERED'; toast('Delivered'); draw(); }
   catch (e) { toast(e.message, 1); busy(b, 0); }
+}
+
+/* ---------- QR SCAN (runner) ---------- */
+const AUTOFILL_OTP = false; // true = fill OTP from parcel data after scan (skips asking the resident)
+let stream = null;
+function sheet(h) { document.getElementById('sheet').innerHTML = h ? `<div class="fixed inset-0 z-40 bg-ink/50 flex items-end sm:items-center justify-center" onclick="if(event.target===this)closeScan()"><div class="rise w-full max-w-md bg-cream rounded-t-3xl sm:rounded-3xl p-5 max-h-[92vh] overflow-auto">${h}</div></div>` : ''; }
+function closeScan() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } sheet(''); }
+async function openScan() {
+  sheet(`<div class="flex justify-between items-center"><h3 class="font-display font-extrabold text-2xl text-forest">Scan parcel QR</h3><button class="btn b3 !py-2" onclick="closeScan()">Close</button></div>
+  <div class="mt-3 rounded-2xl overflow-hidden bg-ink aspect-square relative"><video id="vid" playsinline muted class="w-full h-full object-cover"></video><p id="vmsg" class="absolute inset-0 grid place-items-center text-cream text-sm p-6 text-center">Starting camera</p></div>
+  <p class="text-sm font-semibold text-forest mt-4">Camera not working? Type the GT ID.</p>
+  <div class="flex gap-2 mt-2"><input id="mg" class="inp" placeholder="GT-1001" onkeydown="if(event.key==='Enter')found(this.value)"><button class="btn b1" onclick="found(document.getElementById('mg').value)">Find parcel</button></div>`);
+  const v = document.getElementById('vid'), m = document.getElementById('vmsg');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
+    if (!document.getElementById('vid')) return closeScan();
+    v.srcObject = stream; await v.play(); m.style.display = 'none';
+    const c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true});
+    const tick = () => {
+      if (!document.getElementById('vid') || !stream) return;
+      if (v.readyState === 4 && v.videoWidth) {
+        c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0);
+        const d = x.getImageData(0, 0, c.width, c.height), r = window.jsQR && jsQR(d.data, d.width, d.height);
+        if (r && r.data) { if (found(r.data)) return; return setTimeout(() => requestAnimationFrame(tick), 1500); }
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) { m.textContent = 'Camera is blocked or unavailable. Allow camera access, or type the GT ID below.'; }
+}
+function found(t) {
+  const id = String(t || '').replace(/^GHARTAK:/i, '').trim().toUpperCase();
+  if (!id) { toast('Enter a GT ID', 1); return false; }
+  const p = (D.parcels || []).find(x => !done(x) && String(gid(x)).toUpperCase() === id);
+  if (!p) { toast('No pending parcel ' + id, 1); return false; }
+  closeScan();
+  const card = document.getElementById('c' + pid(p)), o = document.getElementById('o' + pid(p));
+  if (card) { card.scrollIntoView({behavior: 'smooth', block: 'center'}); card.classList.add('ring-4', 'ring-gold'); }
+  if (o) { if (AUTOFILL_OTP && p.otp) o.value = p.otp; o.focus(); }
+  toast(gid(p) + ' found. Enter the OTP from the resident.');
+  return true;
 }
 
 /* ---------- ADMIN ---------- */
